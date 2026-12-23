@@ -2,3 +2,9 @@ streamlit>=1.66
 openai
 python-dotenv
 httpx
+# Leonida Micro on this computer (micro.py).
+ctranslate2>=4.6,<5
+tokenizers>=0.21,<1
+huggingface_hub
+safetensors
+numpy

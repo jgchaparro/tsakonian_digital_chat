@@ -6,14 +6,25 @@ Digital Lab branding and shares the dictionary's visual style.
 ## Architecture
 
 - `app.py`: chat UI, assistant settings, saved pipeline stages and retries.
-- `pipeline.py`: one local Leonida translator for both directions; Greek replies
-  use local Google Gemma 4 E4B by default. KriKri, NVIDIA NIM, OpenAI and Gemini are optional (keys only from the environment).
+- `micro.py`: the default translator, Leonida Micro (NLLB) run in the app through
+  CTranslate2; downloads it from Hugging Face and converts it to int8 without PyTorch.
+- `pipeline.py`: the 8B Leonida translator (Ollama or hosted endpoint) and the Greek
+  replies, which use local Google Gemma 4 E4B by default. KriKri, NVIDIA NIM, OpenAI and Gemini are optional (keys only from the environment).
 - `ui.py`, `assets/`, `.streamlit/config.toml`: presentation and original brand assets.
-- `test_lab.py`: mocked pipeline and Streamlit integration checks.
+- `orthography/`: Marneris ⇄ Kostakis conversion. `marneris_rules.py` (the code of the
+  converter in `language-garden-tsd`, without its comments) and `tables.json` are written by
+  `scripts/build_orthography.py`; never edit them by hand.
+- `launcher.py`, `Start Tsakonian Chat.bat`, `start.sh`: one-click start.
+  `TsakonianChat.spec` and `.github/workflows/windows-exe.yml`: the Windows executable.
+- `test_lab.py`, `test_orthography.py`: mocked pipeline, conversion and Streamlit checks.
 
 ## Working conventions
 
-- Preserve Leonida's exact system/user translation prompts and raw Llama 3.1
+- Models read and write Kostakis. Convert Marneris at the edges of the app only; store
+  Kostakis in the conversation.
+- This repository is public: put only open-source data in it (never the Kostakis
+  dictionary or other closed sources).
+- Preserve the 8B Leonida's exact system/user translation prompts and raw Llama 3.1
   template. Both translation directions must use the same configured model.
 - Preserve completed stages when retrying; never append partial turns to history.
 - Keep Greek text directly beneath each speaker's Tsakonian text with matching
@@ -26,7 +37,7 @@ Digital Lab branding and shares the dictionary's visual style.
 Run from this repository's directory in PowerShell:
 
 ```powershell
-.venv/Scripts/python.exe -X utf8 -m unittest -q test_lab
+.venv/Scripts/python.exe -X utf8 -m unittest -q test_lab test_orthography
 .venv/Scripts/python.exe -m streamlit run app.py
 ```
 

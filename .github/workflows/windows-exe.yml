@@ -1,0 +1,41 @@
+# Builds TsakonianChat.exe, tests it with the real model and keeps it as a download.
+name: Windows executable
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "**.py"
+      - "assets/**"
+      - "orthography/**"
+      - "requirements.txt"
+      - "TsakonianChat.spec"
+      - ".github/workflows/windows-exe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m unittest -q test_lab test_orthography
+      # Pillow turns the PNG favicon into the .exe icon.
+      - run: python -m pip install pillow
+      - run: pyinstaller --noconfirm TsakonianChat.spec
+      - name: Test the executable (downloads Leonida Micro)
+        run: dist\TsakonianChat\TsakonianChat.exe --check
+      - run: Copy-Item .env.example, README.md dist\TsakonianChat\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TsakonianChat-windows
+          path: dist/TsakonianChat
+          if-no-files-found: error

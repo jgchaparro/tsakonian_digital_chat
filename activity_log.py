@@ -7,7 +7,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-LOG_FILE = Path(__file__).with_name("logs") / "activity.log"
+LOG_FILE = Path(os.environ.get("TSD_CHAT_HOME") or Path(__file__).parent) / "logs" / "activity.log"
 log = logging.getLogger("tsakonian_chat")
 # Without setup_logging (tests, imports) records are dropped, not printed to stderr.
 log.addHandler(logging.NullHandler())
@@ -21,7 +21,7 @@ def setup_logging():
     # Greek and Tsakonian text must not break a console with a legacy code page.
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(errors="replace")
-    LOG_FILE.parent.mkdir(exist_ok=True)
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     file_handler = RotatingFileHandler(LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
     for handler in (file_handler, logging.StreamHandler()):
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S"))

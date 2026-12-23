@@ -2,33 +2,82 @@
 
 ## Quickstart
 
-Needs Python 3 and a running [Ollama](https://ollama.com/). The translator is
-[Leonida](https://huggingface.co/jgchaparro/Llama-Leonida-GGUF) (see
-[Run on this computer](#run-on-this-computer)). In PowerShell:
+**Windows, with Python 3.11 or newer:** download or clone this repository and
+double-click `Start Tsakonian Chat.bat`. On macOS or Linux run `./start.sh`.
+
+**Windows, without Python:** open the latest successful run of
+[Windows executable](https://github.com/jgchaparro/tsakonian_digital_chat/actions/workflows/windows-exe.yml),
+download `TsakonianChat-windows`, unzip it and double-click `TsakonianChat.exe`.
+Keep the whole folder together. GitHub asks you to sign in to download it, and
+Windows may warn about an unsigned program (**More info** → **Run anyway**).
+
+The first start downloads [Leonida Micro](https://huggingface.co/jgchaparro/Leonida-Micro)
+from Hugging Face (4.5 GB, 7 GB of free disk needed) and prepares a 1.1 GB copy
+for this computer. Later starts need no download. The chat then opens in your browser.
+
+Leonida Micro only translates. The Greek **replies** need one of:
+
+- [Ollama](https://ollama.com/), installed and running. The launcher offers to download
+  the reply model `gemma4:e4b`.
+- An API key (NVIDIA NIM, OpenAI or Google Gemini) in a `.env` file next to the
+  program, with `GREEK_BACKEND=nim`, `openai` or `gemini`; see `.env.example`.
+
+## Orthography: Kostakis or Marneris
+
+Pick the orthography in the sidebar, or set `ORTHOGRAPHY=marneris` in `.env`.
+The translator always works in Kostakis. In Marneris mode your message is
+converted to Kostakis before translation and the reply is converted back. Switching
+also rewrites the conversation on screen. Both converters are rules plus word
+tables (`orthography/`), take about a millisecond and use no model.
+
+Accuracy on tsakonika.online sentences that were left out when building the tables:
+
+| Direction | Words matching |
+| :--- | ---: |
+| Marneris → Kostakis | 97.8 % |
+| Kostakis → Marneris (current spelling, with νν) | 92.5 % |
+| Kostakis → Marneris → Kostakis | 99.3 % |
+
+Known limits: Marneris writes some words in more than one way; `ένι` / `έν̇ι` and
+`τσ'` / `τσ̑'` depend on the meaning; and a word the tables have not seen gets `νν`
+before an i sound, which is wrong for some Greek loanwords.
+
+To rebuild the tables, with `language-garden-tsd` checked out next to this folder:
 
 ```powershell
-git clone https://github.com/jgchaparro/tsakonian_digital_chat.git
-cd tsakonian_digital_chat
-python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt
-copy .env.example .env
-ollama pull hf.co/jgchaparro/Llama-Leonida-GGUF:Q5_K_M
-ollama create leonida -f Modelfile
-ollama pull gemma4:e4b
-.venv/Scripts/python.exe -m streamlit run app.py
+.venv/Scripts/python.exe -X utf8 scripts/build_orthography.py
 ```
 
-The chat opens at <http://localhost:8501>. After the first setup, only the last
-line is needed. To use NVIDIA NIM instead of Ollama, put your key in
-`NVIDIA_API_KEY` in `.env` and pick **NVIDIA NIM** in the sidebar.
+This repository is public, so the tables use open sources only.
+
+## Translators
+
+The sidebar's **Translator** (or `TRANSLATOR` in `.env`) chooses:
+
+| Value | Translator |
+| :--- | :--- |
+| `micro` (default) | Leonida Micro inside the app, on the CPU. Licence CC BY-NC 4.0: non-commercial use only |
+| `ollama` | The 8B Leonida through Ollama (below) |
+| `endpoint` | A hosted 8B Leonida; the default when `TRANSLATOR_URL` is set |
+
+For the 8B Leonida build the Ollama model once:
+
+```powershell
+ollama pull hf.co/jgchaparro/Llama-Leonida-GGUF:Q5_K_M
+ollama create leonida -f Modelfile
+```
+
+Leonida Micro's files live in `%LOCALAPPDATA%\TsakonianDigitalChat\models`
+(`~/.cache/tsakonian-digital-chat` elsewhere); `TSD_CHAT_MODELS` changes the folder.
+Delete it to download a newer version of the model.
 
 ## About
 
 Repository: [jgchaparro/tsakonian_digital_chat](https://github.com/jgchaparro/tsakonian_digital_chat).
 The app uses the **Tsakonian Digital Lab** branding in its interface.
 
-A small Streamlit chat: Tsakonian → Greek with local Leonida → Greek reply
-from local Google Gemma 4 E4B → Tsakonian with the same local Leonida model.
+A small Streamlit chat: Tsakonian → Greek with Leonida Micro → Greek reply
+from local Google Gemma 4 E4B → Tsakonian with Leonida Micro.
 KriKri and NVIDIA NIM remain selectable alternatives. Greek text appears beneath
 each message; pipeline details disappear when a turn completes. NIM receives
 the last ten completed Greek conversation turns. **Clear conversation** resets it.
@@ -39,8 +88,9 @@ appears directly beneath it, with the same smaller grey text and compact spacing
 
 ## Run on this computer
 
-The local project folder is `Tsakonio/tsakonian_digital_chat`. For a new checkout,
-clone the private repository with your GitHub account:
+The local project folder is `Tsakonio/tsakonian_digital_chat`. The steps below
+use the 8B Leonida (`TRANSLATOR=ollama`); the quickstart above needs none of them. For a new checkout,
+clone the repository:
 
 ```powershell
 git clone https://github.com/jgchaparro/tsakonian_digital_chat.git
@@ -98,7 +148,11 @@ Network failures remain available for manual retry, preserving completed steps.
 
 ## Translation contract
 
-Every translation is an independent Ollama `/api/generate` request with exactly
+Leonida Micro (the default) is an NLLB model: one sentence at a time, language
+tags `tsd_Grek` and `ell_Grek`, the character map of its repository, greedy
+decoding and no prompt (`micro.py`).
+
+With the 8B Leonida, every translation is an independent Ollama `/api/generate` request with exactly
 these message contents, serialized using the model's Llama 3.1 chat template:
 
 ```text
@@ -242,8 +296,13 @@ match. Both mobile and desktop layouts are supported.
 ## Checks
 
 ```powershell
-.venv/Scripts/python.exe -m unittest -v test_lab
+.venv/Scripts/python.exe -X utf8 -m unittest -v test_lab test_orthography
+.venv/Scripts/python.exe -X utf8 launcher.py --check
 ```
+
+`--check` uses the real Leonida Micro (downloading it if needed): both directions,
+one chat turn in Marneris and the web server. The Windows workflow runs it on the
+built executable.
 
 These tests cover the exact bidirectional prompts and single model name,
 keep-alive, Greek history, rejected empty/truncated replies, and the Streamlit

@@ -60,7 +60,7 @@ def render_header(t, theme_type=None):
     )
 
 
-def render_welcome(texts, t, lang, show_greek):
+def render_welcome(texts, t, lang, show_greek, spell=str):
     """Leonida's greeting with starter phrases; returns the starter clicked, if any."""
     with st.chat_message("assistant", avatar=FAVICON):
         # Same layout as a message bubble: when the first turn replaces this bubble,
@@ -79,7 +79,7 @@ def render_welcome(texts, t, lang, show_greek):
         return None
     with st.container(key="starters", horizontal=True, gap="small"):
         for i, starter in enumerate(starters):
-            if st.button(starter["tsd"], key=f"starter_{i}",
+            if st.button(spell(starter["tsd"]), key=f"starter_{i}",
                          help=starter["ell"] if show_greek else None):
                 return starter
     return None

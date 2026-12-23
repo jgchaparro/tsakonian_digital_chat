@@ -10,6 +10,7 @@ import streamlit as st
 from dotenv import dotenv_values, load_dotenv
 from openai import APITimeoutError, OpenAI
 
+import micro
 import pipeline as pipeline_module
 import ui as ui_module
 
@@ -28,9 +29,11 @@ from pipeline import (DEFAULT_NIM_MODEL, DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL, PRO
                       ask_ollama, ask_openai_compatible, list_ollama_models, parse_model_list,
                       provider_key, translate)
 from activity_log import clip, log, setup_logging
+from orthography import ORTHOGRAPHIES, to_kostakis, to_marneris
 from ui import FAVICON, caps, load_texts, render_footer, render_header, render_welcome, translator
 
-env_path = Path(__file__).with_name(".env")
+# The executable keeps .env and logs next to itself, not among its program files.
+env_path = Path(os.environ.get("TSD_CHAT_HOME") or Path(__file__).parent) / ".env"
 load_dotenv(env_path)
 
 # Read the local model choice on every rerun. load_dotenv previously copied the
@@ -58,6 +61,11 @@ OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "1h")
 NIM_MAX_TOKENS = int(os.environ.get("NIM_MAX_TOKENS", "2048"))
 NIM_REASONING_EFFORT = os.environ.get("NIM_REASONING_EFFORT", "low")
+TRANSLATORS = {"micro": micro.NAME, "ollama": "Leonida 8B (Ollama)",
+               **({"endpoint": "Leonida (hosted)"} if TRANSLATOR_URL else {})}
+DEFAULT_TRANSLATOR = (local_settings.get("TRANSLATOR") or os.environ.get("TRANSLATOR")
+                      or ("endpoint" if TRANSLATOR_URL else "micro"))
+DEFAULT_ORTHOGRAPHY = local_settings.get("ORTHOGRAPHY") or os.environ.get("ORTHOGRAPHY", "kostakis")
 MODEL_LABELS = {DEFAULT_OLLAMA_MODEL: "Google Gemma 4 E4B", KRIKRI_MODEL: "ILSP KriKri 8B (Greek)"}
 
 
@@ -82,13 +90,47 @@ if "ui_lang" not in st.session_state:
     st.session_state.ui_lang = "tsd"
 if "show_greek" not in st.session_state:
     st.session_state.show_greek = True
-t = translator(texts, st.session_state.ui_lang)
+if "orthography" not in st.session_state:
+    st.session_state.orthography = DEFAULT_ORTHOGRAPHY if DEFAULT_ORTHOGRAPHY in ORTHOGRAPHIES else "kostakis"
+if "translator_backend" not in st.session_state:
+    st.session_state.translator_backend = DEFAULT_TRANSLATOR if DEFAULT_TRANSLATOR in TRANSLATORS else "micro"
+ORTHOGRAPHY = st.session_state.orthography
+
+
+def spell(kostakis):
+    """Tsakonian text in the orthography the user chose; the models use Kostakis."""
+    return to_marneris(kostakis) if ORTHOGRAPHY == "marneris" else kostakis
+
+
+interface_text = translator(texts, st.session_state.ui_lang)
+
+
+def t(key):
+    if st.session_state.ui_lang == "tsd" and texts["strings"][key].get("tsd"):
+        return spell(interface_text(key))
+    return interface_text(key)
+
+
+def new_turn(typed, kostakis=None):
+    """A message as typed; for Marneris also in Kostakis, which is sent to the translator."""
+    if ORTHOGRAPHY != "marneris":
+        return {"tsd_in": typed}
+    return {"tsd_in": typed, "tsd_kostakis": kostakis or to_kostakis(typed), "orthography": ORTHOGRAPHY}
+
+
 render_header(t, st.context.theme.type)
 
 with st.sidebar:
     st.segmented_control(
         caps(t("language")), list(texts["languages"]), key="ui_lang", required=True,
         format_func=texts["languages"].get, width="stretch",
+    )
+    st.segmented_control(
+        caps(t("orthography")), list(ORTHOGRAPHIES), key="orthography", required=True,
+        format_func=ORTHOGRAPHIES.get, width="stretch",
+    )
+    TRANSLATOR = st.selectbox(
+        caps(t("translator")), list(TRANSLATORS), key="translator_backend", format_func=TRANSLATORS.get,
     )
     default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND", "ollama")
     # Apply edited defaults to open sessions once, while retaining later
@@ -145,11 +187,17 @@ client = OpenAI(
 ) if backend in PROVIDERS and api_key else None
 
 
+TRANSLATOR_NAME = micro.NAME if TRANSLATOR == "micro" else LEONIDA_MODEL
+
+
 def leonida(text, origin, target):
+    if TRANSLATOR == "micro":
+        return micro.translate(text, origin, target)
     return translate(
         text, origin, target, model=LEONIDA_MODEL,
         base_url=OLLAMA_BASE_URL, keep_alive=OLLAMA_KEEP_ALIVE,
-        endpoint_url=TRANSLATOR_URL, endpoint_token=TRANSLATOR_TOKEN,
+        endpoint_url=TRANSLATOR_URL if TRANSLATOR == "endpoint" else None,
+        endpoint_token=TRANSLATOR_TOKEN,
     )
 
 
@@ -170,7 +218,7 @@ def timed(stage, model, source, call):
 def show_turn(turn):
     show_user_message(turn)
     with st.chat_message("assistant", avatar=FAVICON):
-        show_message_text(turn["tsd_out"], turn["ell_out"], role="assistant")
+        show_message_text(spell(turn["tsd_out"]), turn["ell_out"], role="assistant")
 
 
 def show_greek_translation(slot, text, role="user"):
@@ -193,7 +241,10 @@ def show_message_text(text, greek_text=None, *, role):
 
 def show_user_message(turn):
     with st.chat_message("user"):
-        return show_message_text(turn["tsd_in"], turn.get("ell_in"), role="user")
+        # Shown as typed, unless the orthography has been changed since.
+        same = turn.get("orthography", "kostakis") == ORTHOGRAPHY
+        text = turn["tsd_in"] if same else spell(turn.get("tsd_kostakis", turn["tsd_in"]))
+        return show_message_text(text, turn.get("ell_in"), role="user")
 
 
 if "turns" not in st.session_state:
@@ -203,17 +254,19 @@ if "pending_turn" not in st.session_state:
 
 if prompt:
     note(f"user message: {clip(prompt)}")
-    st.session_state.pending_turn = {"tsd_in": prompt}
+    st.session_state.pending_turn = new_turn(prompt)
+    if ORTHOGRAPHY == "marneris":
+        note(f"Marneris -> Kostakis: {clip(st.session_state.pending_turn['tsd_kostakis'])}")
 
 for turn in st.session_state.turns:
     show_turn(turn)
 
 if not st.session_state.turns and st.session_state.pending_turn is None:
-    starter = render_welcome(texts, t, st.session_state.ui_lang, show_greek)
+    starter = render_welcome(texts, t, st.session_state.ui_lang, show_greek, spell)
     if starter:
         # The stored Greek is the exact source of the phrase, so it needs no translating.
         note(f"starter clicked: {clip(starter['tsd'])}")
-        st.session_state.pending_turn = {"tsd_in": starter["tsd"], "ell_in": starter["ell"]}
+        st.session_state.pending_turn = {**new_turn(spell(starter["tsd"]), starter["tsd"]), "ell_in": starter["ell"]}
         st.rerun()
 
 pending = st.session_state.pending_turn
@@ -241,17 +294,22 @@ if pending is not None:
                 note(f"retry requested; completed stages kept: {', '.join(kept) or 'none'}")
             reply_model = API_MODEL if backend in PROVIDERS else OLLAMA_CHAT_MODEL
             note(f"turn started (history {len(st.session_state.turns)} turns, reply assistant "
-                 f"{backend}/{reply_model}, translator {LEONIDA_MODEL})")
+                 f"{backend}/{reply_model}, translator {TRANSLATOR_NAME})")
             turn_started = time.perf_counter()
             pending.pop("error", None)
             stage = t("status_thinking" if "ell_in" in pending else "status_to_greek")
             try:
                 # Save each result immediately. A retry skips completed stages.
                 with st.status(stage, expanded=False) as status:
+                    if TRANSLATOR == "micro" and not micro.is_ready():
+                        status.update(label=t("status_model"))
+                        micro.download(progress=status.write)
+                        status.update(label=stage)
                     if "ell_in" not in pending:
+                        source = pending.get("tsd_kostakis", pending["tsd_in"])
                         pending["ell_in"] = timed(
-                            "Tsakonian → Greek", LEONIDA_MODEL, pending["tsd_in"],
-                            lambda: leonida(pending["tsd_in"], "Tsakonian", "Greek"))
+                            "Tsakonian → Greek", TRANSLATOR_NAME, source,
+                            lambda: leonida(source, "Tsakonian", "Greek"))
                         show_greek_translation(greek_slot, pending["ell_in"])
                     else:
                         note(f"Tsakonian → Greek skipped, stored Greek: {clip(pending['ell_in'])}")
@@ -283,7 +341,7 @@ if pending is not None:
                     status.update(label=stage)
                     if "tsd_out" not in pending:
                         pending["tsd_out"] = timed(
-                            "Greek → Tsakonian", LEONIDA_MODEL, pending["ell_out"],
+                            "Greek → Tsakonian", TRANSLATOR_NAME, pending["ell_out"],
                             lambda: leonida(pending["ell_out"], "Greek", "Tsakonian"))
                     status.update(label=t("status_done"), state="complete")
             except APITimeoutError:

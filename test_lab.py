@@ -55,6 +55,10 @@ class PipelineTests(unittest.TestCase):
         })
         self.settings = settings_patch.start()
         self.addCleanup(settings_patch.stop)
+        # These tests cover the Ollama translator; test_orthography covers Leonida Micro.
+        translator_patch = patch.dict(os.environ, {"TRANSLATOR": "ollama", "ORTHOGRAPHY": "kostakis"})
+        translator_patch.start()
+        self.addCleanup(translator_patch.stop)
         # The installed-model list falls back to the static choices without Ollama.
         tags_patch = patch("pipeline.httpx.get", side_effect=httpx.ConnectError("Ollama is not running"))
         tags_patch.start()

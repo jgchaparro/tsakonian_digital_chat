@@ -149,6 +149,21 @@
       "en": "Missing GEMINI_API_KEY. Add it to a .env file or choose Ollama.",
       "el": "Λείπει το GEMINI_API_KEY. Πρόσθεσέ το στο αρχείο .env ή διάλεξε Ollama.",
       "tsd": ""
+    },
+    "orthography": {
+      "en": "Orthography",
+      "el": "Ορθογραφία",
+      "tsd": "Ορθογραφία"
+    },
+    "translator": {
+      "en": "Translator",
+      "el": "Μεταφραστής",
+      "tsd": "Μεταλαστή"
+    },
+    "status_model": {
+      "en": "Preparing Leonida Micro (first time only)…",
+      "el": "Προετοιμασία του Leonida Micro (μόνο την πρώτη φορά)…",
+      "tsd": ""
     }
   },
   "starters": [
