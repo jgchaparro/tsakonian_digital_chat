@@ -12,8 +12,8 @@ Keep the whole folder together. GitHub asks you to sign in to download it, and
 Windows may warn about an unsigned program (**More info** → **Run anyway**).
 
 The first start downloads [Leonida Micro](https://huggingface.co/jgchaparro/Leonida-Micro)
-from Hugging Face (4.5 GB, 7 GB of free disk needed) and prepares a 1.1 GB copy
-for this computer. Later starts need no download. The chat then opens in your browser.
+from Hugging Face (1.1 GB, first time only). Later starts need no download. The chat
+then opens in your browser.
 
 Leonida Micro only translates. The Greek **replies** need one of:
 

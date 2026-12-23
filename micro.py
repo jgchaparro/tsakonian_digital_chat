@@ -1,10 +1,10 @@
 """Leonida Micro inside the app: download once from Hugging Face, run on the CPU.
 
 Leonida Micro is an NLLB-200 (M2M100) translator, so Ollama cannot run it. It runs
-here through CTranslate2 with int8 weights. The model repository holds fp32
-weights (4.5 GB); they are converted once to about 1.1 GB and then deleted. If the
-repository gains a ct2_int8/ folder, that smaller export is downloaded instead.
-No PyTorch is needed for any of this.
+here through CTranslate2 with int8 weights, downloaded ready-made (1.1 GB) from the
+ct2_int8/ folder of the model repository. New weights there need a new ct2_int8/,
+made with convert(). Without that folder, the app downloads the fp32 weights
+(4.5 GB) and converts them itself. No PyTorch is needed for any of this.
 
 Command line (download now and translate a test sentence):
 
