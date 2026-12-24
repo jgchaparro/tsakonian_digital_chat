@@ -71,7 +71,7 @@ class ChatTests(unittest.TestCase):
         return app
 
     def shown(self, app, message):
-        return app.chat_message[message].markdown[0].value
+        return app.chat_message[message].text[0].value
 
     def test_leonida_micro_is_the_default_translator(self):
         app = self.chat("kostakis", "Κ̔άρα")

@@ -15,3 +15,7 @@ textColor = "#e5e7eb"
 
 [client]
 toolbarMode = "minimal"
+
+[logger]
+# No "Help agents write better apps" popup over the page.
+hideWelcomeMessage = true

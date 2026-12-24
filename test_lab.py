@@ -77,12 +77,12 @@ class PipelineTests(unittest.TestCase):
         post.return_value = ollama_response("Ελληνική μετάφραση <script>unsafe</script>")
         app = english_app()
         send(app, "Tsakonian input")
+        self.assertEqual(app.chat_message[0].text[0].value, "Tsakonian input")
         user_blocks = [m.value for m in app.chat_message[0].markdown]
-        self.assertEqual(user_blocks[0], "Tsakonian input")
-        self.assertIn('class="user-greek-translation"', user_blocks[1])
-        self.assertIn('lang="el"', user_blocks[1])
-        self.assertIn("Ελληνική μετάφραση &lt;script&gt;unsafe&lt;/script&gt;", user_blocks[1])
-        self.assertNotIn("<script>", user_blocks[1])
+        self.assertIn('class="user-greek-translation"', user_blocks[0])
+        self.assertIn('lang="el"', user_blocks[0])
+        self.assertIn("Ελληνική μετάφραση &lt;script&gt;unsafe&lt;/script&gt;", user_blocks[0])
+        self.assertNotIn("<script>", user_blocks[0])
         create.side_effect = None
         create.return_value = nim_response("Απάντηση <script>unsafe</script>")
         post.return_value = ollama_response("Tsakonian reply")
@@ -91,12 +91,12 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(app.error)
         completed_user_blocks = [m.value for m in app.chat_message[0].markdown]
         self.assertEqual(completed_user_blocks, user_blocks)
+        self.assertEqual(app.chat_message[1].text[0].value, "Tsakonian reply")
         assistant_blocks = [m.value for m in app.chat_message[1].markdown]
-        self.assertEqual(assistant_blocks[0], "Tsakonian reply")
-        self.assertIn('class="assistant-greek-translation"', assistant_blocks[1])
-        self.assertIn('lang="el"', assistant_blocks[1])
-        self.assertIn("Απάντηση &lt;script&gt;unsafe&lt;/script&gt;", assistant_blocks[1])
-        self.assertNotIn("<script>", assistant_blocks[1])
+        self.assertIn('class="assistant-greek-translation"', assistant_blocks[0])
+        self.assertIn('lang="el"', assistant_blocks[0])
+        self.assertIn("Απάντηση &lt;script&gt;unsafe&lt;/script&gt;", assistant_blocks[0])
+        self.assertNotIn("<script>", assistant_blocks[0])
         self.assertFalse(app.expander)
         self.assertFalse(app.status)
 
@@ -265,6 +265,7 @@ class PipelineTests(unittest.TestCase):
         ask_openai_compatible(client, "gemini-2.5-flash", [], "question", provider="gemini")
         self.assertEqual(create.call_args.kwargs["reasoning_effort"], "low")
         self.assertEqual(create.call_args.kwargs["max_tokens"], 2048)
+        self.assertNotIn("temperature", create.call_args.kwargs)
         create.return_value = nim_response(None)
         with self.assertRaisesRegex(ValueError, "Google Gemini"):
             ask_openai_compatible(client, "gemini-2.5-flash", [], "question", provider="gemini")
@@ -314,8 +315,8 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("generativelanguage.googleapis.com", client_class.call_args.kwargs["base_url"])
         self.assertEqual(client_class.return_value.chat.completions.create.call_args.kwargs["model"],
-                         "gemini-2.5-flash")
-        self.assertEqual(app.session_state["turns"][-1]["greek_model"], "gemini-2.5-flash")
+                         "gemini-flash-latest")
+        self.assertEqual(app.session_state["turns"][-1]["greek_model"], "gemini-flash-latest")
 
     def test_capitalised_labels_drop_accents_but_keep_letter_diacritics(self):
         cases = {"Μοντέλο": "ΜΟΝΤΕΛΟ", "τσάι": "ΤΣΑΪ", "αύριο": "ΑΥΡΙΟ",

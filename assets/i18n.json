@@ -125,6 +125,36 @@
       "el": "Απόρριψη μηνύματος",
       "tsd": "Απόρριψη μηνύματου"
     },
+    "locked_busy": {
+      "en": "Leonida is replying…",
+      "el": "Ο Λεωνίδας απαντά…",
+      "tsd": ""
+    },
+    "locked_failed": {
+      "en": "Retry or discard the failed message first.",
+      "el": "Δοκίμασε ξανά ή απόρριψε το μήνυμα που απέτυχε.",
+      "tsd": ""
+    },
+    "locked_key": {
+      "en": "Add the API key or choose Ollama.",
+      "el": "Πρόσθεσε το κλειδί API ή διάλεξε Ollama.",
+      "tsd": ""
+    },
+    "error_model": {
+      "en": "This model is not available for your API key. Choose another model and retry.",
+      "el": "Αυτό το μοντέλο δεν είναι διαθέσιμο με το κλειδί σου. Διάλεξε άλλο μοντέλο και δοκίμασε ξανά.",
+      "tsd": ""
+    },
+    "error_key": {
+      "en": "The API key was rejected. Check it in the .env file, or choose Ollama and retry.",
+      "el": "Το κλειδί API απορρίφθηκε. Έλεγξέ το στο αρχείο .env ή διάλεξε Ollama και δοκίμασε ξανά.",
+      "tsd": ""
+    },
+    "error_rate": {
+      "en": "The service's usage limit was reached. Wait a little or choose another model, then retry.",
+      "el": "Συμπληρώθηκε το όριο χρήσης της υπηρεσίας. Περίμενε λίγο ή διάλεξε άλλο μοντέλο και δοκίμασε ξανά.",
+      "tsd": ""
+    },
     "footer": {
       "en": "Built by Jaime García Chaparro for the Tsakonian Digital project",
       "el": "Δημιουργήθηκε από τον Jaime García Chaparro για το έργο Tsakonian Digital",

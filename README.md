@@ -353,7 +353,8 @@ messages have no pipeline expander or progress panel.
 
 - **Reply assistants:** Ollama, NVIDIA NIM, OpenAI and Google Gemini. Put `OPENAI_API_KEY`
   or `GEMINI_API_KEY` (`GOOGLE_API_KEY` also works) in the environment or `.env` and pick the
-  provider in the sidebar. Add models with `OPENAI_MODELS` / `GEMINI_MODELS`. Without a key the
-  provider shows a warning and sending is locked.
+  provider in the sidebar. Add models with `OPENAI_MODELS` / `GEMINI_MODELS`. Gemini defaults to
+  `gemini-flash-latest` and also lists the Gemini 3 and later chat models available to the key.
+  Without a key the provider shows a warning and sending is locked.
 - **Hosted translator (optional):** set `TRANSLATOR_URL` to a private OpenAI-style `/v1/completions` endpoint, with `TRANSLATOR_TOKEN`
   (or `HF_TOKEN`). The same raw Llama 3.1 prompt is sent; Ollama is used when the URL is empty.

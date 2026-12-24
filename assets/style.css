@@ -65,6 +65,10 @@
     box-shadow: 0 1px 3px var(--lab-shadow);
 }
 [data-testid="stChatMessage"] p { font-size: 1.05rem; line-height: 1.6; margin-bottom: 0; }
+/* Messages are plain text (st.text): same type as a paragraph, in the bubble's colour. */
+[data-testid="stChatMessage"] [data-testid="stText"] span {
+    font-size: 1.05rem; line-height: 1.6; color: inherit; overflow-wrap: anywhere;
+}
 /* Streamlit offsets the paragraph margin removed above; drop the offset too. */
 [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
 [data-testid="stChatMessageAvatarAssistant"],
@@ -76,6 +80,7 @@
     border-radius: 1.1rem 1.1rem .3rem 1.1rem;
 }
 [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) p { color: #fff; }
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stText"] span { color: #fff; }
 [data-testid="stChatMessageAvatarUser"] { display: none; }
 .user-greek-translation, .assistant-greek-translation {
     font-size: .9rem; line-height: 1.5; margin-top: .2rem; white-space: pre-wrap;

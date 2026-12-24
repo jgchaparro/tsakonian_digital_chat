@@ -16,8 +16,16 @@ PROVIDERS = {
                "default_model": "gpt-5-mini", "models_env": "OPENAI_MODELS"},
     "gemini": {"label": "Google Gemini", "key_envs": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
                "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
-               "default_model": "gemini-2.5-flash", "models_env": "GEMINI_MODELS"},
+               # The alias follows Google's current Flash model, so it does not expire.
+               "default_model": "gemini-flash-latest", "models_env": "GEMINI_MODELS"},
 }
+
+# Offered when the model list of the Gemini API cannot be read.
+GEMINI_TEXT_MODELS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite",
+                      "gemini-3.1-pro-preview")
+# Listed by the API, but not for text conversations.
+GEMINI_NOT_CHAT = ("image", "tts", "live", "audio", "embedding", "robotics", "omni",
+                   "computer", "transcribe", "translate")
 
 
 def provider_key(provider, environ):
@@ -116,6 +124,21 @@ def list_ollama_models(base_url="http://localhost:11434", *, exclude=("leonida",
             if not any(name.split(":")[0].startswith(prefix) for prefix in exclude)]
 
 
+def list_gemini_models(api_key):
+    """Current Gemini chat models (3.x onwards) of this key; empty if they cannot be read."""
+    try:
+        response = httpx.get(f"{PROVIDERS['gemini']['base_url']}models",
+                             headers={"Authorization": f"Bearer {api_key}"},
+                             timeout=httpx.Timeout(5, connect=3))
+        response.raise_for_status()
+        names = [model["id"].removeprefix("models/") for model in response.json()["data"]]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return []
+    return sorted((name for name in names
+                   if name.startswith("gemini-") and not name.startswith(("gemini-1", "gemini-2"))
+                   and not any(word in name for word in GEMINI_NOT_CHAT)), reverse=True)
+
+
 def parse_model_list(value, default):
     """Comma-separated model names, keeping order and the default first."""
     models = [name.strip() for name in (value or "").split(",") if name.strip()]
@@ -181,7 +204,9 @@ def ask_openai_compatible(client, model, history, greek_message, *, provider="ni
         if reasoning:
             options["reasoning_effort"] = "minimal" if model.startswith("gpt-5") else reasoning_effort
     else:
-        options["temperature"] = 0.4
+        # Gemini 3 models are tuned for their default temperature.
+        if provider != "gemini":
+            options["temperature"] = 0.4
         # Hidden reasoning shares the generation budget on these models.
         if provider == "gemini" or model.startswith("openai/gpt-oss-"):
             options["reasoning_effort"] = reasoning_effort

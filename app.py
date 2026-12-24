@@ -8,7 +8,8 @@ from pathlib import Path
 
 import streamlit as st
 from dotenv import dotenv_values, load_dotenv
-from openai import APITimeoutError, OpenAI
+from openai import (APITimeoutError, AuthenticationError, NotFoundError, OpenAI,
+                    PermissionDeniedError, RateLimitError)
 
 import micro
 import pipeline as pipeline_module
@@ -25,9 +26,9 @@ def load_helpers(pipeline_version, ui_version):
 load_helpers(Path(pipeline_module.__file__).stat().st_mtime_ns,
              Path(ui_module.__file__).stat().st_mtime_ns)
 
-from pipeline import (DEFAULT_NIM_MODEL, DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL, PROVIDERS,
-                      ask_ollama, ask_openai_compatible, list_ollama_models, parse_model_list,
-                      provider_key, translate)
+from pipeline import (DEFAULT_NIM_MODEL, DEFAULT_OLLAMA_MODEL, GEMINI_TEXT_MODELS, KRIKRI_MODEL,
+                      PROVIDERS, ask_ollama, ask_openai_compatible, list_gemini_models,
+                      list_ollama_models, parse_model_list, provider_key, translate)
 from activity_log import clip, log, setup_logging
 from orthography import ORTHOGRAPHIES, to_kostakis, to_marneris
 from ui import FAVICON, caps, load_texts, render_footer, render_header, render_welcome, translator
@@ -57,7 +58,9 @@ LEONIDA_MODEL = os.environ.get("LEONIDA_MODEL", "leonida")
 # Optional hosted translator (OpenAI-style /v1/completions); Ollama is the fallback.
 TRANSLATOR_URL = os.environ.get("TRANSLATOR_URL")
 TRANSLATOR_TOKEN = os.environ.get("TRANSLATOR_TOKEN") or os.environ.get("HF_TOKEN")
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+# On Windows "localhost" tries IPv6 first and adds two seconds to every Ollama call.
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").replace(
+    "//localhost:", "//127.0.0.1:")
 OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "1h")
 NIM_MAX_TOKENS = int(os.environ.get("NIM_MAX_TOKENS", "2048"))
 NIM_REASONING_EFFORT = os.environ.get("NIM_REASONING_EFFORT", "low")
@@ -72,6 +75,11 @@ MODEL_LABELS = {DEFAULT_OLLAMA_MODEL: "Google Gemma 4 E4B", KRIKRI_MODEL: "ILSP 
 @st.cache_data(ttl=30, show_spinner=False)
 def installed_ollama_models(base_url, translator_model):
     return list_ollama_models(base_url, exclude=("leonida", translator_model.split(":")[0]))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def gemini_models(api_key):
+    return list_gemini_models(api_key)
 
 
 st.set_page_config(page_title="Tsakonian Digital Chat", page_icon=FAVICON)
@@ -118,19 +126,40 @@ def new_turn(typed, kostakis=None):
     return {"tsd_in": typed, "tsd_kostakis": kostakis or to_kostakis(typed), "orthography": ORTHOGRAPHY}
 
 
+def submit():
+    """Queue the message before the rerun, so the page is locked while it is answered."""
+    typed = st.session_state.message.strip()
+    if typed and st.session_state.get("pending_turn") is None:
+        note(f"user message: {clip(typed)}")
+        st.session_state.pending_turn = new_turn(typed)
+        if ORTHOGRAPHY == "marneris":
+            note(f"Marneris -> Kostakis: {clip(st.session_state.pending_turn['tsd_kostakis'])}")
+
+
+def retry():
+    pending = st.session_state.pending_turn
+    kept = [key for key in ("ell_in", "ell_out", "tsd_out") if key in pending]
+    note(f"retry requested; completed stages kept: {', '.join(kept) or 'none'}")
+    del pending["error"]
+
+
 render_header(t, st.context.theme.type)
+
+# A change of setting would restart the reply in progress; only Clear stays active.
+busy = st.session_state.get("pending_turn") is not None and "error" not in st.session_state.pending_turn
 
 with st.sidebar:
     st.segmented_control(
         caps(t("language")), list(texts["languages"]), key="ui_lang", required=True,
-        format_func=texts["languages"].get, width="stretch",
+        format_func=texts["languages"].get, width="stretch", disabled=busy,
     )
     st.segmented_control(
         caps(t("orthography")), list(ORTHOGRAPHIES), key="orthography", required=True,
-        format_func=ORTHOGRAPHIES.get, width="stretch",
+        format_func=ORTHOGRAPHIES.get, width="stretch", disabled=busy,
     )
     TRANSLATOR = st.selectbox(
         caps(t("translator")), list(TRANSLATORS), key="translator_backend", format_func=TRANSLATORS.get,
+        disabled=busy,
     )
     default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND", "ollama")
     # Apply edited defaults to open sessions once, while retaining later
@@ -145,7 +174,7 @@ with st.sidebar:
     backend = st.segmented_control(
         caps(t("assistant")), ["ollama", *PROVIDERS], key="greek_backend", required=True,
         format_func=lambda value: PROVIDERS[value]["label"] if value in PROVIDERS else "Ollama",
-        width="stretch",
+        width="stretch", disabled=busy,
     )
     api_key = provider_key(backend, os.environ) if backend in PROVIDERS else None
     if backend == "ollama":
@@ -155,15 +184,19 @@ with st.sidebar:
         ]))
         OLLAMA_CHAT_MODEL = st.selectbox(
             caps(t("model")), local_models, key="local_greek_model",
-            format_func=lambda value: MODEL_LABELS.get(value, value),
+            format_func=lambda value: MODEL_LABELS.get(value, value), disabled=busy,
         )
         st.caption(t("local_caption"))
     else:
-        API_MODEL = st.selectbox(caps(t("model")), API_MODELS[backend], key=f"{backend}_model")
+        models = API_MODELS[backend]
+        if backend == "gemini":
+            current = (gemini_models(api_key) if api_key else []) or GEMINI_TEXT_MODELS
+            models = list(dict.fromkeys([*models, *current]))
+        API_MODEL = st.selectbox(caps(t("model")), models, key=f"{backend}_model", disabled=busy)
         st.caption(t("nim_caption" if backend == "nim" else f"{backend}_caption"))
         if not api_key:
             st.warning(t("missing_key" if backend == "nim" else f"missing_key_{backend}"))
-    st.toggle(caps(t("show_greek")), key="show_greek")
+    st.toggle(caps(t("show_greek")), key="show_greek", disabled=busy)
     st.divider()
     if st.button(t("clear"), icon=":material/delete:", width="stretch"):
         note(f"conversation cleared ({len(st.session_state.get('turns', []))} turns)")
@@ -172,15 +205,22 @@ with st.sidebar:
         st.rerun()
 
 show_greek = st.session_state.show_greek
-locked = st.session_state.get("pending_turn") is not None or (backend in PROVIDERS and not api_key)
+waiting = st.session_state.get("pending_turn")
+# The placeholder tells why the composer is locked.
+if backend in PROVIDERS and not api_key:
+    hint = "locked_key"
+elif waiting is not None:
+    hint = "locked_failed" if "error" in waiting else "locked_busy"
+else:
+    hint = "placeholder"
+locked = hint != "placeholder"
 with st.bottom:
     with st.form("composer", clear_on_submit=True, border=False):
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-            message = st.text_input(t("placeholder"), key="message", placeholder=t("placeholder"),
-                                    label_visibility="collapsed", disabled=locked)
-            sent = st.form_submit_button(t("send"), key="send", type="primary",
-                                         icon=":material/send:", disabled=locked)
-prompt = message.strip() if sent and message else None
+            st.text_input(t("placeholder"), key="message", placeholder=t(hint),
+                          label_visibility="collapsed", disabled=locked)
+            st.form_submit_button(t("send"), key="send", type="primary", icon=":material/send:",
+                                  disabled=locked, on_click=submit)
 
 client = OpenAI(
     base_url=PROVIDERS[backend]["base_url"], api_key=api_key, timeout=60, max_retries=0,
@@ -232,7 +272,8 @@ def show_greek_translation(slot, text, role="user"):
 def show_message_text(text, greek_text=None, *, role):
     # Both speakers use the same text layout and translation spacing.
     with st.container(gap=None):
-        st.write(text)
+        # Plain text: chat messages must not be read as Markdown or LaTeX.
+        st.text(text)
         greek_slot = st.empty()
         if greek_text is not None:
             show_greek_translation(greek_slot, greek_text, role=role)
@@ -252,12 +293,6 @@ if "turns" not in st.session_state:
 if "pending_turn" not in st.session_state:
     st.session_state.pending_turn = None
 
-if prompt:
-    note(f"user message: {clip(prompt)}")
-    st.session_state.pending_turn = new_turn(prompt)
-    if ORTHOGRAPHY == "marneris":
-        note(f"Marneris -> Kostakis: {clip(st.session_state.pending_turn['tsd_kostakis'])}")
-
 for turn in st.session_state.turns:
     show_turn(turn)
 
@@ -273,30 +308,31 @@ pending = st.session_state.pending_turn
 if pending is not None:
     greek_slot = show_user_message(pending)
     with st.chat_message("assistant", avatar=FAVICON):
+        # A retry empties this slot at once, so no old button stays clickable.
+        failure = st.empty()
         run_turn = "error" not in pending
         if "error" in pending:
-            st.error(pending["error"])
-            if "ell_in" in pending:
-                with st.expander(t("completed_steps"), expanded=True):
-                    st.markdown(f"**1. Leonida (Tsakonian → Greek)**\n\n{pending['ell_in']}")
-                    if "ell_out" in pending:
-                        st.markdown(f"**2. {pending.get('greek_model', 'Assistant')} (Greek reply)**\n\n{pending['ell_out']}")
-            retry_column, discard_column = st.columns(2)
-            run_turn = retry_column.button(t("retry"), type="primary")
-            if discard_column.button(t("discard")):
-                note("failed turn discarded")
-                st.session_state.pending_turn = None
-                st.rerun()
+            with failure.container():
+                st.error(pending["error"])
+                retry_column, discard_column = st.columns(2)
+                retry_column.button(t("retry"), type="primary", on_click=retry)
+                if discard_column.button(t("discard")):
+                    note("failed turn discarded")
+                    st.session_state.pending_turn = None
+                    st.rerun()
+                if "ell_in" in pending:
+                    with st.expander(t("completed_steps"), expanded=True):
+                        st.markdown("**1. Leonida (Tsakonian → Greek)**")
+                        st.text(pending["ell_in"])
+                        if "ell_out" in pending:
+                            st.markdown(f"**2. {pending.get('greek_model', 'Assistant')} (Greek reply)**")
+                            st.text(pending["ell_out"])
 
         if run_turn:
-            kept = [key for key in ("ell_in", "ell_out", "tsd_out") if key in pending]
-            if "error" in pending:
-                note(f"retry requested; completed stages kept: {', '.join(kept) or 'none'}")
             reply_model = API_MODEL if backend in PROVIDERS else OLLAMA_CHAT_MODEL
             note(f"turn started (history {len(st.session_state.turns)} turns, reply assistant "
                  f"{backend}/{reply_model}, translator {TRANSLATOR_NAME})")
             turn_started = time.perf_counter()
-            pending.pop("error", None)
             stage = t("status_thinking" if "ell_in" in pending else "status_to_greek")
             try:
                 # Save each result immediately. A retry skips completed stages.
@@ -350,7 +386,10 @@ if pending is not None:
                 st.rerun()
             except Exception as e:
                 note(f"turn stopped at '{stage.rstrip('…')}' ({type(e).__name__}: {e}); completed stages are saved", logging.WARNING)
-                pending["error"] = f"{t('error_failed')} {stage.rstrip('…')}. {e}"
+                # Common API failures get an explanation instead of the raw response; the log keeps it.
+                known = {NotFoundError: "error_model", AuthenticationError: "error_key",
+                         PermissionDeniedError: "error_key", RateLimitError: "error_rate"}.get(type(e))
+                pending["error"] = t(known) if known else f"{t('error_failed')} {stage.rstrip('…')}. {e}"
                 st.rerun()
             note(f"turn complete in {time.perf_counter() - turn_started:.1f}s; Tsakonian reply: "
                  f"{clip(pending['tsd_out'])}")
