@@ -8,6 +8,7 @@ This is what the double-click scripts and the Windows executable run.
 
 import os
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -45,7 +46,7 @@ def prepare_translator(env):
 
 def check_assistant(env):
     """Replies come from Ollama unless another provider is set; say what is missing."""
-    if env.get("GREEK_BACKEND", "ollama") != "ollama":
+    if env.get("GREEK_BACKEND", "ollama") in ("gemini", "openai"):
         return
     import httpx
 
@@ -58,7 +59,8 @@ def check_assistant(env):
     except (httpx.HTTPError, ValueError, KeyError):
         say("\nLeonida Micro translates, but the replies need one of these:")
         say(f"  - Ollama (https://ollama.com): install it, start it and run  ollama pull {model}")
-        say(f"  - an API key (NVIDIA, OpenAI or Gemini) in {HOME / '.env'}; see .env.example")
+        say("  - a Google AI Studio API key: choose AI Studio in the chat's sidebar and paste it")
+        say(f"  - an OpenAI API key in {HOME / '.env'}; see .env.example")
         return
     if model in installed or f"{model}:latest" in installed:
         return
@@ -121,7 +123,8 @@ def check():
     say(f"Translation: {source} -> {tsakonian}\n  Marneris: {typed}\n  back: {greek}")
 
     # A real turn in Marneris. No reply assistant is needed: the turn stops there.
-    os.environ.update(GREEK_BACKEND="ollama", ORTHOGRAPHY="marneris", OLLAMA_BASE_URL="http://127.0.0.1:9")
+    os.environ.update(GREEK_BACKEND="ollama", ORTHOGRAPHY="marneris", OLLAMA_BASE_URL="http://127.0.0.1:9",
+                      TSD_CHAT_HOME=tempfile.mkdtemp())  # not the choices remembered in .env
     app = AppTest.from_file(str(APP / "app.py"), default_timeout=300).run()
     app.text_input(key="message").set_value(typed)
     app.button(key="send").click().run()

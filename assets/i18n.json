@@ -40,16 +40,6 @@
       "el": "Οι απαντήσεις μένουν σε αυτόν τον υπολογιστή.",
       "tsd": "Οι απογησίλε είνι αραμούντε σ' έντεν̇η τον υπολογιστά."
     },
-    "nim_caption": {
-      "en": "Replies use NVIDIA's cloud.",
-      "el": "Οι απαντήσεις χρησιμοποιούν το cloud της NVIDIA.",
-      "tsd": "Οι απογημοί είνι χρησιμοποιούντε το cloud τα NVIDIA."
-    },
-    "missing_key": {
-      "en": "Missing NVIDIA_API_KEY. Add it to a .env file or choose Ollama.",
-      "el": "Λείπει το NVIDIA_API_KEY. Πρόσθεσέ το στο αρχείο .env ή διάλεξε Ollama.",
-      "tsd": "Έν̇ι λείπουντα το NVIDIA_API_KEY. Πρόσθε νι τ̔ο αρχείο .env νη επίλεξε Ollama."
-    },
     "show_greek": {
       "en": "Show Greek translation",
       "el": "Εμφάνιση ελληνικής μετάφρασης",
@@ -136,8 +126,8 @@
       "tsd": ""
     },
     "locked_key": {
-      "en": "Add the API key or choose Ollama.",
-      "el": "Πρόσθεσε το κλειδί API ή διάλεξε Ollama.",
+      "en": "Add the API key in the sidebar or choose Ollama.",
+      "el": "Πρόσθεσε το κλειδί API στην πλαϊνή στήλη ή διάλεξε Ollama.",
       "tsd": ""
     },
     "error_model": {
@@ -146,8 +136,8 @@
       "tsd": ""
     },
     "error_key": {
-      "en": "The API key was rejected. Check it in the .env file, or choose Ollama and retry.",
-      "el": "Το κλειδί API απορρίφθηκε. Έλεγξέ το στο αρχείο .env ή διάλεξε Ollama και δοκίμασε ξανά.",
+      "en": "The API key was rejected. Check it or use another one.",
+      "el": "Το κλειδί API απορρίφθηκε. Έλεγξέ το ή χρησιμοποίησε άλλο.",
       "tsd": ""
     },
     "error_rate": {
@@ -176,8 +166,8 @@
       "tsd": ""
     },
     "missing_key_gemini": {
-      "en": "Missing GEMINI_API_KEY. Add it to a .env file or choose Ollama.",
-      "el": "Λείπει το GEMINI_API_KEY. Πρόσθεσέ το στο αρχείο .env ή διάλεξε Ollama.",
+      "en": "Add your Google AI Studio key below or choose Ollama.",
+      "el": "Πρόσθεσε πιο κάτω το κλειδί σου του Google AI Studio ή διάλεξε Ollama.",
       "tsd": ""
     },
     "orthography": {
@@ -193,6 +183,51 @@
     "status_model": {
       "en": "Preparing Leonida Micro (first time only)…",
       "el": "Προετοιμασία του Leonida Micro (μόνο την πρώτη φορά)…",
+      "tsd": ""
+    },
+    "api_key": {
+      "en": "Google AI Studio API key",
+      "el": "Κλειδί API του Google AI Studio",
+      "tsd": ""
+    },
+    "get_key": {
+      "en": "Get a free key",
+      "el": "Πάρε δωρεάν κλειδί",
+      "tsd": ""
+    },
+    "remember_key": {
+      "en": "Remember on this computer",
+      "el": "Να αποθηκευτεί σε αυτόν τον υπολογιστή",
+      "tsd": ""
+    },
+    "connect": {
+      "en": "Connect",
+      "el": "Σύνδεση",
+      "tsd": ""
+    },
+    "remove_key": {
+      "en": "Remove key",
+      "el": "Αφαίρεση κλειδιού",
+      "tsd": ""
+    },
+    "key_session": {
+      "en": "Key in use for this session",
+      "el": "Κλειδί για αυτή τη συνεδρία",
+      "tsd": ""
+    },
+    "key_saved": {
+      "en": "Key saved on this computer",
+      "el": "Κλειδί αποθηκευμένο σε αυτόν τον υπολογιστή",
+      "tsd": ""
+    },
+    "key_env": {
+      "en": "Using the configured key",
+      "el": "Χρησιμοποιείται το ρυθμισμένο κλειδί",
+      "tsd": ""
+    },
+    "models_unavailable": {
+      "en": "The model list could not be read; showing the usual ones.",
+      "el": "Η λίστα μοντέλων δεν διαβάστηκε· εμφανίζονται τα συνηθισμένα.",
       "tsd": ""
     }
   },

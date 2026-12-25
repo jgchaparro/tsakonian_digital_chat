@@ -44,7 +44,7 @@ class MicroTests(unittest.TestCase):
 class ChatTests(unittest.TestCase):
     def setUp(self):
         for patcher in (
-            patch.dict(os.environ, {"NVIDIA_API_KEY": "", "TRANSLATOR": "", "TRANSLATOR_URL": "",
+            patch.dict(os.environ, {"GEMINI_API_KEY": "", "TRANSLATOR": "", "TRANSLATOR_URL": "",
                                     "ORTHOGRAPHY": "kostakis"}),
             patch("dotenv.dotenv_values", return_value={"GREEK_BACKEND": "ollama"}),
             patch("pipeline.httpx.get", side_effect=httpx.ConnectError("Ollama is not running")),

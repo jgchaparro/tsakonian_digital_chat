@@ -5,9 +5,11 @@ import time
 import uuid
 from html import escape
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import httpx
 import streamlit as st
-from dotenv import dotenv_values, load_dotenv
+from dotenv import dotenv_values, load_dotenv, set_key, unset_key
 from openai import (APITimeoutError, AuthenticationError, NotFoundError, OpenAI,
                     PermissionDeniedError, RateLimitError)
 
@@ -26,8 +28,8 @@ def load_helpers(pipeline_version, ui_version):
 load_helpers(Path(pipeline_module.__file__).stat().st_mtime_ns,
              Path(ui_module.__file__).stat().st_mtime_ns)
 
-from pipeline import (DEFAULT_NIM_MODEL, DEFAULT_OLLAMA_MODEL, GEMINI_TEXT_MODELS, KRIKRI_MODEL,
-                      PROVIDERS, ask_ollama, ask_openai_compatible, list_gemini_models,
+from pipeline import (DEFAULT_OLLAMA_MODEL, GEMINI_KEY_URL, GEMINI_TEXT_MODELS, KRIKRI_MODEL,
+                      PROVIDERS, ask_gemini, ask_ollama, ask_openai, list_gemini_models,
                       list_ollama_models, parse_model_list, provider_key, translate)
 from activity_log import clip, log, setup_logging
 from orthography import ORTHOGRAPHIES, to_kostakis, to_marneris
@@ -40,18 +42,19 @@ load_dotenv(env_path)
 # Read the local model choice on every rerun. load_dotenv previously copied the
 # old choice into os.environ, which otherwise kept it after editing .env.
 local_settings = dotenv_values(env_path)
-NIM_MODEL = local_settings.get("NIM_MODEL") or os.environ.get("NIM_MODEL", DEFAULT_NIM_MODEL)
-NIM_MODELS = parse_model_list(local_settings.get("NIM_MODELS") or os.environ.get("NIM_MODELS"), NIM_MODEL)
 # Default and extra models of the API providers; the first is the default.
 API_DEFAULTS = {
-    "nim": NIM_MODEL,
-    **{name: local_settings.get(f"{name.upper()}_MODEL") or os.environ.get(f"{name.upper()}_MODEL")
-       or PROVIDERS[name]["default_model"] for name in ("openai", "gemini")},
+    name: local_settings.get(f"{name.upper()}_MODEL") or os.environ.get(f"{name.upper()}_MODEL")
+    or provider["default_model"] for name, provider in PROVIDERS.items()
 }
-API_MODELS = {"nim": NIM_MODELS, **{
-    name: parse_model_list(local_settings.get(PROVIDERS[name]["models_env"])
-                           or os.environ.get(PROVIDERS[name]["models_env"]), API_DEFAULTS[name])
-    for name in ("openai", "gemini")}}
+API_MODELS = {
+    name: list(dict.fromkeys([
+        *parse_model_list(local_settings.get(provider["models_env"])
+                          or os.environ.get(provider["models_env"]), API_DEFAULTS[name]),
+        provider["default_model"],
+    ]))
+    for name, provider in PROVIDERS.items()
+}
 OLLAMA_CHAT_MODEL = local_settings.get("OLLAMA_CHAT_MODEL") or os.environ.get("OLLAMA_CHAT_MODEL", DEFAULT_OLLAMA_MODEL)
 OLLAMA_CHAT_KEEP_ALIVE = os.environ.get("OLLAMA_CHAT_KEEP_ALIVE", os.environ.get("KRIKRI_KEEP_ALIVE", "5m"))
 LEONIDA_MODEL = os.environ.get("LEONIDA_MODEL", "leonida")
@@ -62,8 +65,8 @@ TRANSLATOR_TOKEN = os.environ.get("TRANSLATOR_TOKEN") or os.environ.get("HF_TOKE
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").replace(
     "//localhost:", "//127.0.0.1:")
 OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "1h")
-NIM_MAX_TOKENS = int(os.environ.get("NIM_MAX_TOKENS", "2048"))
-NIM_REASONING_EFFORT = os.environ.get("NIM_REASONING_EFFORT", "low")
+REPLY_MAX_TOKENS = int(os.environ.get("REPLY_MAX_TOKENS", "2048"))
+REPLY_REASONING_EFFORT = os.environ.get("REPLY_REASONING_EFFORT", "low")
 TRANSLATORS = {"micro": micro.NAME, "ollama": "Leonida 8B (Ollama)",
                **({"endpoint": "Leonida (hosted)"} if TRANSLATOR_URL else {})}
 DEFAULT_TRANSLATOR = (local_settings.get("TRANSLATOR") or os.environ.get("TRANSLATOR")
@@ -77,9 +80,97 @@ def installed_ollama_models(base_url, translator_model):
     return list_ollama_models(base_url, exclude=("leonida", translator_model.split(":")[0]))
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def gemini_models(api_key):
-    return list_gemini_models(api_key)
+    """The models of this key, or why they cannot be read."""
+    try:
+        return list_gemini_models(api_key), None
+    except (httpx.HTTPError, ValueError) as error:
+        return {}, getattr(error, "kind", None) or "offline"
+
+
+def is_local():
+    """Whether the browser is on this computer; only then may a key be written to .env."""
+    return urlsplit(st.context.url or "").hostname in ("localhost", "127.0.0.1", "::1")
+
+
+def remember(setting, widget):
+    """Keep a sidebar choice in this computer's .env, so the app opens with it again."""
+    if not is_local():
+        return
+    try:
+        set_key(env_path, setting, st.session_state[widget])
+    except OSError as error:  # a read-only folder only loses the memory of the choice
+        note(f"could not save {setting} to .env: {error}", logging.WARNING)
+
+
+def saved_gemini_key():
+    """The key in this computer's .env file, or None."""
+    return provider_key("gemini", dotenv_values(env_path))
+
+
+def connect_gemini():
+    key = st.session_state.gemini_key_input.strip()
+    if not key:
+        return
+    if gemini_models(key)[1] == "key":
+        st.session_state.gemini_key_rejected = True
+        return
+    if st.session_state.get("gemini_remember") and is_local():
+        set_key(env_path, "GEMINI_API_KEY", key)
+        st.session_state.pop("gemini_key", None)  # read from .env from now on
+        note("AI Studio key saved to .env")
+    else:
+        st.session_state.gemini_key = key
+        note("AI Studio key set for this session")
+
+
+def forget_gemini():
+    """Remove the key in use: this session's, or else the one saved in .env."""
+    if st.session_state.pop("gemini_key", None) or not is_local():
+        return
+    for name in PROVIDERS["gemini"]["key_envs"]:
+        value = dotenv_values(env_path).get(name)
+        if value:
+            unset_key(env_path, name)
+            # load_dotenv copied it into the environment.
+            if os.environ.get(name) == value:
+                del os.environ[name]
+    note("AI Studio key removed from .env")
+
+
+def gemini_key_settings(disabled):
+    """Sidebar controls to enter, keep and remove the Google AI Studio key; returns the key."""
+    saved = saved_gemini_key()
+    session = st.session_state.get("gemini_key")
+    # A key saved from the app wins over an older copy in the environment.
+    key = session or saved or provider_key("gemini", os.environ)
+    problem = gemini_models(key)[1] if key else None
+    rejected = st.session_state.pop("gemini_key_rejected", False)
+    if key:
+        source = "key_session" if session else "key_saved" if saved else "key_env"
+        # Do not show any of a shared server's key to its visitors.
+        tail = f" (…{key[-4:]})" if session or is_local() else ""
+        st.caption(f":material/check_circle: {t(source)}{tail}" if problem != "key" else f"{t(source)}{tail}")
+        if problem:
+            st.warning(t("error_key" if problem == "key" else "models_unavailable"))
+        if session or (saved and is_local()):
+            st.button(t("remove_key"), key="gemini_forget", on_click=forget_gemini,
+                      icon=":material/key_off:", width="stretch", disabled=disabled)
+    else:
+        st.warning(t("missing_key_gemini"))
+    if rejected:
+        st.error(t("error_key"))
+    if not key or problem == "key":
+        st.link_button(t("get_key"), GEMINI_KEY_URL, icon=":material/open_in_new:", width="stretch")
+        with st.form("gemini_key_form", clear_on_submit=True, border=False):
+            st.text_input(t("api_key"), key="gemini_key_input", type="password",
+                          autocomplete="off", disabled=disabled)
+            if is_local():
+                st.checkbox(t("remember_key"), key="gemini_remember", value=True, disabled=disabled)
+            st.form_submit_button(t("connect"), key="gemini_connect", on_click=connect_gemini,
+                                  type="primary", width="stretch", disabled=disabled)
+    return key
 
 
 st.set_page_config(page_title="Tsakonian Digital Chat", page_icon=FAVICON)
@@ -162,6 +253,8 @@ with st.sidebar:
         disabled=busy,
     )
     default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND", "ollama")
+    if default_backend not in ("ollama", *PROVIDERS):
+        default_backend = "ollama"
     # Apply edited defaults to open sessions once, while retaining later
     # choices made with the settings controls and all conversation state.
     defaults = (default_backend, OLLAMA_CHAT_MODEL, *API_DEFAULTS.values())
@@ -174,9 +267,9 @@ with st.sidebar:
     backend = st.segmented_control(
         caps(t("assistant")), ["ollama", *PROVIDERS], key="greek_backend", required=True,
         format_func=lambda value: PROVIDERS[value]["label"] if value in PROVIDERS else "Ollama",
-        width="stretch", disabled=busy,
+        width="stretch", disabled=busy, on_change=remember, args=("GREEK_BACKEND", "greek_backend"),
     )
-    api_key = provider_key(backend, os.environ) if backend in PROVIDERS else None
+    api_key = None
     if backend == "ollama":
         local_models = list(dict.fromkeys([
             OLLAMA_CHAT_MODEL, DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL,
@@ -185,17 +278,26 @@ with st.sidebar:
         OLLAMA_CHAT_MODEL = st.selectbox(
             caps(t("model")), local_models, key="local_greek_model",
             format_func=lambda value: MODEL_LABELS.get(value, value), disabled=busy,
+            on_change=remember, args=("OLLAMA_CHAT_MODEL", "local_greek_model"),
         )
         st.caption(t("local_caption"))
     else:
-        models = API_MODELS[backend]
+        models, names = API_MODELS[backend], {}
         if backend == "gemini":
-            current = (gemini_models(api_key) if api_key else []) or GEMINI_TEXT_MODELS
-            models = list(dict.fromkeys([*models, *current]))
-        API_MODEL = st.selectbox(caps(t("model")), models, key=f"{backend}_model", disabled=busy)
-        st.caption(t("nim_caption" if backend == "nim" else f"{backend}_caption"))
-        if not api_key:
-            st.warning(t("missing_key" if backend == "nim" else f"missing_key_{backend}"))
+            api_key = gemini_key_settings(busy)
+            listed = gemini_models(api_key)[0] if api_key else {}
+            models = list(dict.fromkeys([*models, *(listed or GEMINI_TEXT_MODELS)]))
+            names = {**GEMINI_TEXT_MODELS, **listed}
+        else:
+            api_key = provider_key(backend, os.environ)
+        API_MODEL = st.selectbox(
+            caps(t("model")), models, key=f"{backend}_model",
+            format_func=lambda value: names.get(value, value), disabled=busy,
+            on_change=remember, args=(f"{backend.upper()}_MODEL", f"{backend}_model"),
+        )
+        st.caption(t(f"{backend}_caption"))
+        if backend == "openai" and not api_key:
+            st.warning(t("missing_key_openai"))
     st.toggle(caps(t("show_greek")), key="show_greek", disabled=busy)
     st.divider()
     if st.button(t("clear"), icon=":material/delete:", width="stretch"):
@@ -222,9 +324,7 @@ with st.bottom:
             st.form_submit_button(t("send"), key="send", type="primary", icon=":material/send:",
                                   disabled=locked, on_click=submit)
 
-client = OpenAI(
-    base_url=PROVIDERS[backend]["base_url"], api_key=api_key, timeout=60, max_retries=0,
-) if backend in PROVIDERS and api_key else None
+client = OpenAI(api_key=api_key, timeout=60, max_retries=0) if backend == "openai" and api_key else None
 
 
 TRANSLATOR_NAME = micro.NAME if TRANSLATOR == "micro" else LEONIDA_MODEL
@@ -361,15 +461,18 @@ if pending is not None:
                                 ))
                             pending["greek_model"] = OLLAMA_CHAT_MODEL
                         else:
-                            if client is None:
-                                raise ValueError(t("missing_key" if backend == "nim" else f"missing_key_{backend}"))
-                            pending["ell_out"] = timed(
-                                "Greek reply", f"{backend}/{API_MODEL}", pending["ell_in"],
-                                lambda: ask_openai_compatible(
+                            if not api_key:
+                                raise ValueError(t(f"missing_key_{backend}"))
+                            if backend == "gemini":
+                                reply = lambda: ask_gemini(
+                                    api_key, API_MODEL, st.session_state.turns, pending["ell_in"],
+                                    max_tokens=REPLY_MAX_TOKENS, thinking_level=REPLY_REASONING_EFFORT)
+                            else:
+                                reply = lambda: ask_openai(
                                     client, API_MODEL, st.session_state.turns, pending["ell_in"],
-                                    provider=backend, max_tokens=NIM_MAX_TOKENS,
-                                    reasoning_effort=NIM_REASONING_EFFORT,
-                                ))
+                                    max_tokens=REPLY_MAX_TOKENS, reasoning_effort=REPLY_REASONING_EFFORT)
+                            pending["ell_out"] = timed(
+                                "Greek reply", f"{backend}/{API_MODEL}", pending["ell_in"], reply)
                             pending["greek_model"] = API_MODEL
                     else:
                         note(f"Greek reply skipped, stored reply: {clip(pending['ell_out'])}")
@@ -389,6 +492,8 @@ if pending is not None:
                 # Common API failures get an explanation instead of the raw response; the log keeps it.
                 known = {NotFoundError: "error_model", AuthenticationError: "error_key",
                          PermissionDeniedError: "error_key", RateLimitError: "error_rate"}.get(type(e))
+                if getattr(e, "kind", None):  # the same explanations for AI Studio
+                    known = f"error_{e.kind}"
                 pending["error"] = t(known) if known else f"{t('error_failed')} {stage.rstrip('…')}. {e}"
                 st.rerun()
             note(f"turn complete in {time.perf_counter() - turn_started:.1f}s; Tsakonian reply: "

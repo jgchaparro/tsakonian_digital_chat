@@ -19,8 +19,9 @@ Leonida Micro only translates. The Greek **replies** need one of:
 
 - [Ollama](https://ollama.com/), installed and running. The launcher offers to download
   the reply model `gemma4:e4b`.
-- An API key (NVIDIA NIM, OpenAI or Google Gemini) in a `.env` file next to the
-  program, with `GREEK_BACKEND=nim`, `openai` or `gemini`; see `.env.example`.
+- A [Google AI Studio API key](https://aistudio.google.com/apikey): choose **AI Studio**
+  in the sidebar and paste it ([details](#google-ai-studio)). OpenAI also works, with
+  `OPENAI_API_KEY` in a `.env` file next to the program.
 
 ## Orthography: Kostakis or Marneris
 
@@ -78,9 +79,10 @@ The app uses the **Tsakonian Digital Lab** branding in its interface.
 
 A small Streamlit chat: Tsakonian → Greek with Leonida Micro → Greek reply
 from local Google Gemma 4 E4B → Tsakonian with Leonida Micro.
-KriKri and NVIDIA NIM remain selectable alternatives. Greek text appears beneath
-each message; pipeline details disappear when a turn completes. NIM receives
-the last ten completed Greek conversation turns. **Clear conversation** resets it.
+KriKri, Google AI Studio (Gemini and Gemma) and OpenAI are selectable alternatives.
+Greek text appears beneath each message; pipeline details disappear when a turn
+completes. The reply assistant receives the last ten completed Greek conversation
+turns. **Clear conversation** resets it.
 The Greek translation appears directly below each user's message as soon as the
 first translation finishes, in smaller grey text. It stays visible during failures
 and in the completed conversation. The Greek source of each Leonida reply also
@@ -113,37 +115,22 @@ Q5_K_M GGUF and sets the Llama 3.1 chat template. Both translation directions
 call only `leonida`. To use another Leonida build, create it under its own name
 from a Modelfile with a different `FROM` line and set `LEONIDA_MODEL` in `.env`.
 
-The app reads `NVIDIA_API_KEY` from the environment or this directory's `.env`.
-The key is needed only when NVIDIA NIM is selected; local assistants work without it.
-To configure a local file, copy `.env.example` to `.env` and fill in the key.
-Existing environment variables take precedence except for the provider and model
-defaults: local `.env` choices are reread on every Streamlit rerun. Edited provider
-or local-model defaults update open sessions once, retaining subsequent selections
-made in the sidebar and all saved conversation results.
-This lets **Retry failed step** use a replacement
-model without losing the completed translation. Never commit `.env`.
+Settings are read from the environment or this directory's `.env`; copy `.env.example`
+to `.env` to start one. No key is needed for local assistants. Existing environment
+variables take precedence except for the provider and model defaults, which are reread
+from `.env` on every Streamlit rerun, and for an AI Studio key saved in `.env`. Edited
+provider or local-model defaults update open sessions once, retaining subsequent
+selections made in the sidebar and all saved conversation results. This lets **Retry
+failed step** use a replacement model without losing the completed translation. Never
+commit `.env`.
 
-Optional settings are listed in `.env.example`: `NIM_MODEL`, `NIM_MODELS`
-(extra comma-separated NIM models for the sidebar selector), `LEONIDA_MODEL`,
-`OLLAMA_BASE_URL` (native URL or the previous `/v1` URL), and `OLLAMA_KEEP_ALIVE`.
-`NIM_MAX_TOKENS` defaults to 2048 and `NIM_REASONING_EFFORT` to `low`.
-The reasoning option is sent only to GPT-OSS models. The token allowance includes
-their internal reasoning, so it should not be reduced just to shorten the visible
-answer. The Greek system prompt separately requests 1–3 sentences, up to 60 words.
-The optional NIM route uses `nvidia/nemotron-3-ultra-550b-a55b`. It responded to the
-Leonidio question and a Greek follow-up in live checks on 2026-10-21.
-`openai/gpt-oss-20b` stopped responding: direct and streaming requests timed out
-after 100 seconds. An invocation with `NVCF-POLL-SECONDS: 15` returned HTTP 504
-and `nvcf-status: errored` after 17.7 seconds. NVIDIA's documentation describes
-this status as a worker not picking up the request within the polling window.
-Other model endpoints worked with the same API key, so the failed model's
-inference availability was the immediate blocker. Several older models returned
-account-specific 404 responses even though NIM still listed them.
+Other optional settings include `LEONIDA_MODEL`, `OLLAMA_BASE_URL` (native URL or the
+previous `/v1` URL) and `OLLAMA_KEEP_ALIVE`. The Greek system prompt asks for 1–3
+sentences, up to 60 words.
+
 The default keep-alive is one hour after each translation. The first translation
 after startup or unloading still needs to load the weights; subsequent directions
-reuse that same loaded model. Local translations use a 180-second read timeout;
-NIM requests use a 60-second timeout with SDK retries disabled. A token-limited
-NIM response is regenerated once with twice the budget, capped at 4096 tokens.
+reuse that same loaded model. Local translations use a 180-second read timeout.
 Network failures remain available for manual retry, preserving completed steps.
 
 ## Translation contract
@@ -187,16 +174,14 @@ request handling; translation quality still needs review by a Tsakonian speaker.
 ## Greek reply assistant
 
 Settings live in the sidebar. **Reply assistant** switches between **Ollama**
-(the default) and **NVIDIA NIM**; **Model** changes with the provider. For Ollama it
-lists Google Gemma 4 E4B (default), ILSP KriKri 8B (Greek), the configured model and
-every other installed model reported by `/api/tags` (refreshed every 30 seconds;
-Leonida itself is excluded). For NIM it lists `NIM_MODEL` plus `NIM_MODELS`.
-Without `NVIDIA_API_KEY`, choosing NIM shows a warning and disables sending
-instead of stopping the app. **Show Greek translation** hides the Greek lines for
-practice, and **Clear conversation** is also in the sidebar.
-You can also switch providers or local models after a failed Greek
-reply and press **Retry failed step**; the saved initial translation is reused.
-Each completed turn records which assistant produced its Greek reply.
+(the default), **AI Studio** and **OpenAI**; **Model** changes with the provider. For
+Ollama it lists Google Gemma 4 E4B (default), ILSP KriKri 8B (Greek), the configured
+model and every other installed model reported by `/api/tags` (refreshed every 30
+seconds; Leonida itself is excluded). **Show Greek translation** hides the Greek lines
+for practice, and **Clear conversation** is also in the sidebar. You can switch
+providers or models after a failed Greek reply and press **Retry failed step**; the
+saved initial translation is reused. Each completed turn records which assistant
+produced its Greek reply.
 
 This computer has both local assistants installed. On a new installation,
 download the default Google model; download KriKri only if desired:
@@ -207,28 +192,62 @@ ollama pull hf.co/ilsp/Llama-Krikri-8B-Instruct-GGUF:Q4_K_M
 ```
 
 Local mode uses the selected assistant for the Greek conversation and the single Leonida model
-for both translation directions. It sends no Greek reply requests to NVIDIA.
-Both assistants get the same Greek system prompt and the last ten completed Greek turns,
-through Ollama's native `/api/chat`; Leonida keeps its exact translation prompts.
-Gemma 4 runs with thinking disabled to keep short conversation replies responsive.
+for both translation directions. It sends no Greek reply requests to the cloud.
+Every assistant gets the same Greek system prompt and the last ten completed Greek turns;
+Ollama ones through its native `/api/chat`. Leonida keeps its exact translation prompts.
+Gemma 4 on Ollama runs with thinking disabled to keep short conversation replies responsive.
 
 The official KriKri Q4_K_M weights are about 5 GB; Gemma 4 E4B needs additional
 disk space and memory for its model and multimodal components. With
 16 GB total RAM and other applications open, both models may not fit in physical
 memory together. Ollama may evict and reload models, or Windows may page memory;
-local mode can consequently be slower than NVIDIA mode. Freeing memory helps
-keep the selected assistant and Leonida loaded together. NVIDIA mode needs only Leonida locally.
+local mode can consequently be slower than a cloud assistant. Freeing memory helps
+keep the selected assistant and Leonida loaded together. A cloud assistant needs only
+Leonida locally.
 
 Default `.env` settings are `GREEK_BACKEND=ollama`, `OLLAMA_CHAT_MODEL=gemma4:e4b`,
-and `OLLAMA_CHAT_KEEP_ALIVE=5m`. Choose `GREEK_BACKEND=nim` for the optional cloud
-route. The old `KRIKRI_KEEP_ALIVE` setting is still accepted as a fallback.
+and `OLLAMA_CHAT_KEEP_ALIVE=5m`. The old `KRIKRI_KEEP_ALIVE` setting is still
+accepted as a fallback.
 Local assistants are retained for five minutes after their last reply;
 Leonida's keep-alive remains independently configurable.
 
-Cloud checks on 2026-10-21 found that Google Gemma 3 4B/12B returned account-specific
-404 responses, while Gemma 4 31B timed out at 40 and 50 seconds; a bounded polling
-request returned HTTP 504. Listing a model does not establish working inference
-access. Local Gemma avoids those endpoints and requires no additional API key.
+### Google AI Studio
+
+Choose **AI Studio** to have Google's cloud write the Greek replies with a Gemini or
+Gemma model. Only Ollama keeps the conversation on this computer.
+
+1. Press **Get a free key** (<https://aistudio.google.com/apikey>) and create a key.
+2. Paste it under **Google AI Studio API key** and press **Connect**. A new key can
+   take a minute to start working.
+3. Pick the **Model**: for example Gemma 4 31B, Gemma 4 26B A4B or a Gemini Flash.
+   The list shows the Gemma 4 and Gemini 3 (or later) chat models of your key.
+
+With **Remember on this computer** the key is written to `.env` as `GEMINI_API_KEY`;
+**Remove key** deletes it. Without it, the key lasts for the browser session. The
+checkbox appears only when the app is opened through `localhost`: a visitor of a
+shared server can use their own key for their session, but cannot write it to the
+server. A key can also be set as `GEMINI_API_KEY` (or `GOOGLE_API_KEY`).
+
+The app opens with Ollama until you choose otherwise. When it is opened through
+`localhost`, the chosen assistant and model are remembered in `.env`
+(`GREEK_BACKEND` and, for example, `GEMINI_MODEL=gemma-4-31b-it`).
+
+There is no "Sign in with Google". The Gemini API's OAuth needs a Google Cloud project
+and OAuth client set up by whoever runs the app, and it does not give a signed-in
+visitor their own AI Studio quota.
+
+`GEMINI_MODEL` defaults to `gemini-flash-latest`; `GEMINI_MODELS` adds more. Gemini
+models think at `REPLY_REASONING_EFFORT` (`low`); Gemma 4 is asked for minimal
+thinking. A reply has up to `REPLY_MAX_TOKENS` (2048) tokens, thinking included; a
+reply cut off there is generated once more with twice the budget, up to 4096.
+Requests time out after 120 seconds. Which models are free, and their limits, are set
+by Google.
+
+### OpenAI
+
+Put `OPENAI_API_KEY` in the environment or `.env` and choose **OpenAI**.
+`OPENAI_MODEL` (`gpt-5-mini`) and `OPENAI_MODELS` set the models. Requests time out
+after 60 seconds. Without a key the app shows a warning and sending is locked.
 
 Source: [ILSP's official KriKri GGUF model](https://huggingface.co/ilsp/Llama-Krikri-8B-Instruct-GGUF).
 Google references: [Gemma 4 model card](https://ai.google.dev/gemma/docs/core/model_card_4)
@@ -237,9 +256,9 @@ and [Ollama Gemma 4 E4B](https://ollama.com/library/gemma4:e4b).
 Ollama references: [generation API and raw prompts](https://docs.ollama.com/api/generate),
 [Modelfile templates](https://docs.ollama.com/modelfile).
 
-NVIDIA reference: [GPT-OSS generation limits and reasoning effort](https://docs.api.nvidia.com/nim/reference/openai-gpt-oss-20b-infer).
-Also see [Nemotron Ultra](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b)
-and [Cloud Functions invocation errors](https://docs.nvidia.com/nvcf/overview/generic-http-function-invocation).
+Google AI Studio references: [API keys](https://ai.google.dev/gemini-api/docs/api-key),
+[Gemma on the Gemini API](https://ai.google.dev/gemma/docs/core/gemma_on_gemini_api) and
+[OAuth](https://ai.google.dev/gemini-api/docs/oauth).
 
 ## Leonida's identity
 
@@ -273,7 +292,7 @@ ignored by Git). It records, per session id:
 
 - each message the user types or starter they click;
 - each stage with its model, duration, input text and result: Tsakonian → Greek
-  (Leonida), the Greek reply (Ollama or NIM) and Greek → Tsakonian (Leonida);
+  (Leonida), the Greek reply (Ollama, AI Studio or OpenAI) and Greek → Tsakonian (Leonida);
 - skipped stages, failures, retries, discarded turns and cleared conversations.
 
 The log holds conversation text, so keep it private. Set `LOG_LEVEL` (for example
@@ -309,37 +328,19 @@ keep-alive, Greek history, rejected empty/truncated replies, and the Streamlit
 chat flow including retries at each stage, repeated failures, reuse of completed
 results, discarding a pending message, and conversation clearing. Network calls
 are mocked, so these tests need neither model access nor API credits.
-They also cover the reasoning budget, bounded output-limit recovery, and branded
+They also cover the thinking settings, bounded output-limit recovery, and branded
 asset loading. Desktop/mobile browser checks verify the favicon and page layout.
 Local-backend tests cover Greek chat history, no API-key requirement, reuse of
 the same Leonida model, incomplete answers, and switching a failed cloud reply
 to KriKri without rerunning the source translation.
 Message checks verify translation placement for both speakers, persistence after
 retry, HTML escaping, and removal of completed pipeline details. Sidebar checks
-cover the installed-model list, the NIM model list, a missing NVIDIA key, blank
-messages and switching the interface language without losing the conversation.
+cover the installed-model list, the AI Studio model list, entering, saving, rejecting
+and removing its key, blank messages and switching the interface language without
+losing the conversation.
 
-Initial live validation on 2026-10-21 passed: a complete Streamlit chat turn took
-28.8 seconds, translating `Κα ένι, ευχαριστού.` to `Καλά είμαι, ευχαριστώ.`,
-obtaining a Greek NIM reply, and translating it back into Tsakonian. `ollama ps`
-showed only `leonida` loaded (CPU, 4096-token context, one-hour keep-alive).
-
-After the output-limit fix later that day, all 13 automated checks passed.
-Browser checks at 1280px and 390px verified the responsive layout and confirmed
-that the served favicon exactly matches the dictionary's PNG. Live NIM generation
-was timing out, including direct HTTP and streaming requests for a simple greeting,
-while model listing worked. The revised live pipeline could therefore not be
-verified during that check; timeout recovery preserves the translated input.
-
-Subsequent checks isolated HTTP 504 failures to the former GPT-OSS route and
-found working replacement models. Switching to Nemotron Ultra allowed a live
-retry of the saved Leonidio question to complete, including its Tsakonian output,
-in 50.6 seconds. Only the final local translation ran during that retry.
-
-The optional local KriKri recovery path also completed live in 101 seconds,
-using only two local requests: one to KriKri for the Greek reply and one to
-Leonida for its Tsakonian translation. No NVIDIA client was used. All 19 automated
-checks passed after the provider selector and user-translation display changes.
+The AI Studio route has been checked with mocked replies and with a rejected key
+against Google's endpoint (2026-12-25), not yet with a live generation.
 
 The current default is local Google Gemma 4 E4B. Live Greek checks completed in
 26.2 seconds on the first request and 13.5–15.5 seconds on subsequent requests.
@@ -349,12 +350,8 @@ A complete browser chat turn using Gemma and the same Leonida translator took
 same 4.16-pixel text-to-Greek gap for both speakers and confirmed that completed
 messages have no pipeline expander or progress panel.
 
-## Reply assistants, dialect and hosted translator
+## Hosted translator
 
-- **Reply assistants:** Ollama, NVIDIA NIM, OpenAI and Google Gemini. Put `OPENAI_API_KEY`
-  or `GEMINI_API_KEY` (`GOOGLE_API_KEY` also works) in the environment or `.env` and pick the
-  provider in the sidebar. Add models with `OPENAI_MODELS` / `GEMINI_MODELS`. Gemini defaults to
-  `gemini-flash-latest` and also lists the Gemini 3 and later chat models available to the key.
-  Without a key the provider shows a warning and sending is locked.
-- **Hosted translator (optional):** set `TRANSLATOR_URL` to a private OpenAI-style `/v1/completions` endpoint, with `TRANSLATOR_TOKEN`
-  (or `HF_TOKEN`). The same raw Llama 3.1 prompt is sent; Ollama is used when the URL is empty.
+Optional: set `TRANSLATOR_URL` to a private OpenAI-style `/v1/completions` endpoint,
+with `TRANSLATOR_TOKEN` (or `HF_TOKEN`). The same raw Llama 3.1 prompt is sent; Ollama
+is used when the URL is empty.
