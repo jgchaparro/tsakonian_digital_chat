@@ -194,7 +194,8 @@ def _load():
             charmap = json.loads((path / "tsd_charmap.json").read_text(encoding="utf-8"))["charmap"]
             _engine = (
                 ctranslate2.Translator(str(path), device="cpu", compute_type="int8",
-                                       intra_threads=min(8, os.cpu_count() or 4)),
+                                       intra_threads=int(os.environ.get("TSD_CHAT_THREADS")
+                                                         or min(8, os.cpu_count() or 4))),
                 Tokenizer.from_file(str(path / "tokenizer.json")),
                 str.maketrans(charmap),
                 str.maketrans({mapped: original for original, mapped in charmap.items()}),

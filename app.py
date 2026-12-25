@@ -67,7 +67,11 @@ OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").re
 OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "1h")
 REPLY_MAX_TOKENS = int(os.environ.get("REPLY_MAX_TOKENS", "2048"))
 REPLY_REASONING_EFFORT = os.environ.get("REPLY_REASONING_EFFORT", "low")
-TRANSLATORS = {"micro": micro.NAME, "ollama": "Leonida 8B (Ollama)",
+# Set by streamlit_app.py on a shared server: each visitor brings an AI Studio key,
+# nothing is written to .env and Ollama is not offered.
+PUBLIC = os.environ.get("TSD_CHAT_PUBLIC") == "1"
+BACKENDS = ["gemini"] if PUBLIC else ["ollama", *PROVIDERS]
+TRANSLATORS = {"micro": micro.NAME, **({} if PUBLIC else {"ollama": "Leonida 8B (Ollama)"}),
                **({"endpoint": "Leonida (hosted)"} if TRANSLATOR_URL else {})}
 DEFAULT_TRANSLATOR = (local_settings.get("TRANSLATOR") or os.environ.get("TRANSLATOR")
                       or ("endpoint" if TRANSLATOR_URL else "micro"))
@@ -91,7 +95,8 @@ def gemini_models(api_key):
 
 def is_local():
     """Whether the browser is on this computer; only then may a key be written to .env."""
-    return urlsplit(st.context.url or "").hostname in ("localhost", "127.0.0.1", "::1")
+    # The URL comes from the browser, so a public server never trusts it.
+    return not PUBLIC and urlsplit(st.context.url or "").hostname in ("localhost", "127.0.0.1", "::1")
 
 
 def remember(setting, widget):
@@ -158,11 +163,13 @@ def gemini_key_settings(disabled):
             st.button(t("remove_key"), key="gemini_forget", on_click=forget_gemini,
                       icon=":material/key_off:", width="stretch", disabled=disabled)
     else:
-        st.warning(t("missing_key_gemini"))
+        st.warning(missing_key("gemini"))
     if rejected:
         st.error(t("error_key"))
     if not key or problem == "key":
         st.link_button(t("get_key"), GEMINI_KEY_URL, icon=":material/open_in_new:", width="stretch")
+        if PUBLIC:
+            st.caption(t("public_key_note"))
         with st.form("gemini_key_form", clear_on_submit=True, border=False):
             st.text_input(t("api_key"), key="gemini_key_input", type="password",
                           autocomplete="off", disabled=disabled)
@@ -210,6 +217,10 @@ def t(key):
     return interface_text(key)
 
 
+def missing_key(backend):
+    return t("missing_key_public" if PUBLIC else f"missing_key_{backend}")
+
+
 def new_turn(typed, kostakis=None):
     """A message as typed; for Marneris also in Kostakis, which is sent to the translator."""
     if ORTHOGRAPHY != "marneris":
@@ -248,13 +259,15 @@ with st.sidebar:
         caps(t("orthography")), list(ORTHOGRAPHIES), key="orthography", required=True,
         format_func=ORTHOGRAPHIES.get, width="stretch", disabled=busy,
     )
-    TRANSLATOR = st.selectbox(
-        caps(t("translator")), list(TRANSLATORS), key="translator_backend", format_func=TRANSLATORS.get,
-        disabled=busy,
-    )
-    default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND", "ollama")
-    if default_backend not in ("ollama", *PROVIDERS):
-        default_backend = "ollama"
+    TRANSLATOR = "micro"
+    if len(TRANSLATORS) > 1:
+        TRANSLATOR = st.selectbox(
+            caps(t("translator")), list(TRANSLATORS), key="translator_backend",
+            format_func=TRANSLATORS.get, disabled=busy,
+        )
+    default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND")
+    if default_backend not in BACKENDS:
+        default_backend = BACKENDS[0]
     # Apply edited defaults to open sessions once, while retaining later
     # choices made with the settings controls and all conversation state.
     defaults = (default_backend, OLLAMA_CHAT_MODEL, *API_DEFAULTS.values())
@@ -264,11 +277,13 @@ with st.sidebar:
         for name, default in API_DEFAULTS.items():
             st.session_state[f"{name}_model"] = default
         st.session_state.assistant_defaults = defaults
-    backend = st.segmented_control(
-        caps(t("assistant")), ["ollama", *PROVIDERS], key="greek_backend", required=True,
-        format_func=lambda value: PROVIDERS[value]["label"] if value in PROVIDERS else "Ollama",
-        width="stretch", disabled=busy, on_change=remember, args=("GREEK_BACKEND", "greek_backend"),
-    )
+    backend = BACKENDS[0]
+    if len(BACKENDS) > 1:
+        backend = st.segmented_control(
+            caps(t("assistant")), BACKENDS, key="greek_backend", required=True,
+            format_func=lambda value: PROVIDERS[value]["label"] if value in PROVIDERS else "Ollama",
+            width="stretch", disabled=busy, on_change=remember, args=("GREEK_BACKEND", "greek_backend"),
+        )
     api_key = None
     if backend == "ollama":
         local_models = list(dict.fromkeys([
@@ -310,7 +325,7 @@ show_greek = st.session_state.show_greek
 waiting = st.session_state.get("pending_turn")
 # The placeholder tells why the composer is locked.
 if backend in PROVIDERS and not api_key:
-    hint = "locked_key"
+    hint = "locked_key_public" if PUBLIC else "locked_key"
 elif waiting is not None:
     hint = "locked_failed" if "error" in waiting else "locked_busy"
 else:
@@ -462,7 +477,7 @@ if pending is not None:
                             pending["greek_model"] = OLLAMA_CHAT_MODEL
                         else:
                             if not api_key:
-                                raise ValueError(t(f"missing_key_{backend}"))
+                                raise ValueError(missing_key(backend))
                             if backend == "gemini":
                                 reply = lambda: ask_gemini(
                                     api_key, API_MODEL, st.session_state.turns, pending["ell_in"],

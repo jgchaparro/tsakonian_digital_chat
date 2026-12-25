@@ -170,6 +170,21 @@
       "el": "Πρόσθεσε πιο κάτω το κλειδί σου του Google AI Studio ή διάλεξε Ollama.",
       "tsd": ""
     },
+    "missing_key_public": {
+      "en": "Add your Google AI Studio key below to chat.",
+      "el": "Πρόσθεσε πιο κάτω το κλειδί σου του Google AI Studio για να συνομιλήσεις.",
+      "tsd": ""
+    },
+    "locked_key_public": {
+      "en": "Add your API key in the sidebar.",
+      "el": "Πρόσθεσε το κλειδί API στην πλαϊνή στήλη.",
+      "tsd": ""
+    },
+    "public_key_note": {
+      "en": "Your key is used only for this browser session and is not saved.",
+      "el": "Το κλειδί σου χρησιμοποιείται μόνο σε αυτή τη συνεδρία του περιηγητή και δεν αποθηκεύεται.",
+      "tsd": ""
+    },
     "orthography": {
       "en": "Orthography",
       "el": "Ορθογραφία",

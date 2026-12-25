@@ -23,6 +23,26 @@ Leonida Micro only translates. The Greek **replies** need one of:
   in the sidebar and paste it ([details](#google-ai-studio)). OpenAI also works, with
   `OPENAI_API_KEY` in a `.env` file next to the program.
 
+## Online, on Streamlit Community Cloud
+
+`streamlit_app.py` runs the chat as a public app. Visitors paste their own Google AI
+Studio key, which lasts for their browser session; Ollama and the 8B Leonida are not
+offered, nothing is written to `.env` and conversations are not logged.
+
+1. Sign in at <https://share.streamlit.io> with GitHub and create an app.
+2. Repository `jgchaparro/tsakonian_digital_chat`, branch `main`, main file
+   `streamlit_app.py`. The default Python (3.12) works.
+3. Leave **Secrets** empty so that each visitor uses their own key. With
+   `GEMINI_API_KEY = "..."` there, everyone uses yours, with its limits and costs.
+
+Leonida Micro takes about 1.2 GB of memory. Streamlit states between
+[690 MB and 2.7 GB per app](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app)
+(figures of February 2024), so an app given the minimum would not run it. An app
+without visitors for 12 hours goes to sleep; after waking it may have to download the
+model (1.1 GB) again before the first translation.
+
+Other shared servers can use `streamlit_app.py` too. Do not publish `app.py` itself.
+
 ## Orthography: Kostakis or Marneris
 
 Pick the orthography in the sidebar, or set `ORTHOGRAPHY=marneris` in `.env`.

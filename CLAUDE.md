@@ -14,6 +14,9 @@ Digital Lab branding and shares the dictionary's visual style.
   the AI Studio key can also be pasted in the sidebar, and is saved to `.env` only when the
   app is opened through localhost. Through localhost, the chosen assistant and model are
   also remembered in `.env`.
+- `streamlit_app.py`: entry point for Streamlit Community Cloud and other shared servers. It
+  runs `app.py` in public mode (`TSD_CHAT_PUBLIC`): visitor AI Studio keys only, no Ollama,
+  no `.env` writes, and lower-memory CTranslate2 settings.
 - `ui.py`, `assets/`, `.streamlit/config.toml`: presentation and original brand assets.
 - `orthography/`: Marneris ⇄ Kostakis conversion. `marneris_rules.py` (the code of the
   converter in `language-garden-tsd`, without its comments) and `tables.json` are written by

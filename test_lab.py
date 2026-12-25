@@ -502,6 +502,46 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn("gemini_key", app.session_state)
         self.assertTrue(app.button(key="send").disabled)
 
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "", "TSD_CHAT_PUBLIC": "1"})
+    @patch("streamlit.runtime.context.ContextProxy.url", new_callable=PropertyMock,
+           return_value="http://localhost:8501/")
+    @patch("micro.is_ready", return_value=True)
+    @patch("micro.translate", return_value="Τσακώνικα")
+    @patch("pipeline.httpx.post")
+    def test_public_server_takes_a_visitor_key_and_writes_nothing(self, post, translator, ready, url):
+        post.return_value = gemini_response("Απάντηση")
+        app = english_app()
+        self.assertFalse(app.exception)
+        # A browser claiming to be on this computer still cannot save anything.
+        self.assertEqual(len(app.checkbox), 0)
+        self.assertEqual([box.key for box in app.selectbox], ["gemini_model"])
+        self.assertNotIn("greek_backend", [control.key for control in app.segmented_control])
+        self.assertNotIn("Ollama", app.sidebar.warning[0].value)
+        self.assertTrue(app.button(key="send").disabled)
+        app.text_input(key="gemini_key_input").set_value("visitor-key")
+        app.button(key="gemini_connect").click().run()
+        app.selectbox(key="gemini_model").select("gemma-4-31b-it").run()
+        send(app, "Καούρα")
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["turns"][0]["tsd_out"], "Τσακώνικα")
+        self.assertEqual(post.call_args.kwargs["headers"], {"x-goog-api-key": "visitor-key"})
+        self.assertFalse(self.env_file.exists())
+        # Another visitor starts without the key.
+        self.assertTrue(english_app().button(key="send").disabled)
+
+    def test_server_entry_point_runs_the_app_as_public(self):
+        app = AppTest.from_file(str(Path(__file__).with_name("streamlit_app.py")), default_timeout=30)
+        app.session_state["ui_lang"] = "en"
+        app.run()
+        send_locked = app.button(key="send").disabled
+        self.assertFalse(app.exception)
+        self.assertFalse(send_locked)  # the test key stands for one set in the server's secrets
+        self.assertEqual([box.key for box in app.selectbox], ["gemini_model"])
+        self.assertEqual(os.environ["CT2_USE_MKL"], "0")
+        app.run()  # app.py has to run again on every rerun
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.selectbox), 1)
+
     def test_old_nvidia_setting_falls_back_to_ollama(self):
         self.settings.return_value = {"GREEK_BACKEND": "nim"}
         app = english_app()
