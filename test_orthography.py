@@ -93,6 +93,36 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(self.shown(app, 1), "Τ̔αν κ̔άρα")
         self.assertEqual(self.translate.call_count, 2)
 
+    def test_greek_input_is_never_converted_from_marneris(self):
+        self.translate.side_effect = ["Τ̔αν κ̔άρα"]
+        app = AppTest.from_file(APP)
+        app.session_state["ui_lang"] = "en"
+        app.session_state["orthography"] = "marneris"
+        app.session_state["input_lang"] = "el"
+        app.run()
+        app.text_input(key="message").set_value("Τι ψάχνεις;")
+        app.button(key="send").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(self.shown(app, 0), "Τι ψάχνεις;")
+        self.assertEqual(self.shown(app, 1), "Τθαν κχάρα")
+        self.assertEqual(self.reply.call_args.kwargs["json"]["messages"][-1]["content"], "Τι ψάχνεις;")
+
+    def test_translator_reads_and_writes_marneris(self):
+        self.translate.side_effect = ["Ερώτηση", "Τ̔αν κ̔άρα"]
+        app = AppTest.from_file(APP)
+        app.session_state["ui_lang"] = "en"
+        app.session_state["orthography"] = "marneris"
+        app.session_state["section"] = "translator"
+        app.session_state["direction"] = "tsd_el"
+        app.run()
+        app.text_area(key="source_text").set_value("Κχάρα")
+        app.button(key="translate").click().run()
+        self.assertEqual(self.translate.call_args.args, ("Κ̔άρα", "Tsakonian", "Greek"))
+        app.segmented_control(key="direction").select("el_tsd").run()
+        app.button(key="translate").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.code[0].value, "Τθαν κχάρα")
+
 
 if __name__ == "__main__":
     unittest.main()

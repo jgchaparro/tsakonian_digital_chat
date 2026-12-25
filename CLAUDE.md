@@ -5,7 +5,8 @@ Digital Lab branding and shares the dictionary's visual style.
 
 ## Architecture
 
-- `app.py`: chat UI, assistant settings, saved pipeline stages and retries.
+- `app.py`: the chat and translator sections, assistant settings, saved pipeline stages
+  and retries. A chat message written in Greek skips the first translation.
 - `micro.py`: the default translator, Leonida Micro (NLLB) run in the app through
   CTranslate2; downloads it from Hugging Face and converts it to int8 without PyTorch.
 - `pipeline.py`: the 8B Leonida translator (Ollama or hosted endpoint) and the Greek
@@ -35,7 +36,8 @@ Digital Lab branding and shares the dictionary's visual style.
   template. Both translation directions must use the same configured model.
 - Preserve completed stages when retrying; never append partial turns to history.
 - Keep Greek text directly beneath each speaker's Tsakonian text with matching
-  spacing. Completed turns have no pipeline panel.
+  spacing (a message typed in Greek is shown alone). Completed turns have no pipeline
+  panel.
 - Keep `.env`, secrets, virtual environments, logs and model weights out of Git.
 - Commit and push only when requested.
 

@@ -592,6 +592,103 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((turn["tsd_in"], turn["ell_in"]), (starter["tsd"], starter["ell"]))
 
     @patch("pipeline.httpx.post")
+    def test_greek_message_is_answered_in_tsakonian_with_greek_underneath(self, post):
+        translator, assistant = routed(post)
+        assistant.return_value = gemini_response("Απάντηση")
+        translator.return_value = ollama_response("Τσακώνικα")
+        app = english_app()
+        app.segmented_control(key="input_lang").select("el").run()
+        self.assertEqual(app.text_input(key="message").placeholder, "Write in Greek…")
+        send(app, "Καλημέρα")
+        self.assertFalse(app.exception)
+        self.assertEqual(translator.call_count, 1)  # only the Greek → Tsakonian reply
+        self.assertEqual(said(assistant)[-1], ("user", "Καλημέρα"))
+        self.assertEqual(app.session_state["turns"], [{
+            "ell_in": "Καλημέρα", "input": "el", "ell_out": "Απάντηση", "tsd_out": "Τσακώνικα",
+            "greek_model": "gemini-3.5-flash-lite",
+        }])
+        user, leonida = app.chat_message
+        self.assertEqual(user.text[0].value, "Καλημέρα")
+        self.assertEqual(len(user.markdown), 0)  # no translation under a message already in Greek
+        self.assertEqual(leonida.text[0].value, "Τσακώνικα")
+        self.assertIn("Απάντηση", leonida.markdown[0].value)
+
+    @patch("pipeline.httpx.post")
+    def test_failed_reply_to_a_greek_message_can_be_retried(self, post):
+        translator, assistant = routed(post)
+        assistant.side_effect = httpx.ConnectError("Reply service unavailable")
+        translator.return_value = ollama_response("Τσακώνικα")
+        app = english_app()
+        app.segmented_control(key="input_lang").select("el").run()
+        send(app, "Καλημέρα")
+        self.assertEqual(len(app.expander), 0)  # no step was completed
+        assistant.side_effect = None
+        assistant.return_value = gemini_response("Απάντηση")
+        press(app, "Retry failed step")
+        self.assertFalse(app.exception)
+        self.assertEqual(translator.call_count, 1)
+        self.assertEqual(app.session_state["turns"][0]["tsd_out"], "Τσακώνικα")
+
+    @patch("pipeline.httpx.post")
+    def test_starter_in_greek_mode_is_sent_as_greek(self, post):
+        starter = next(s for s in load_texts()["starters"] if s.get("tsd"))
+        translator, assistant = routed(post)
+        assistant.return_value = gemini_response("Απάντηση")
+        translator.return_value = ollama_response("Τσακώνικα")
+        app = english_app()
+        app.segmented_control(key="input_lang").select("el").run()
+        self.assertEqual(app.button(key="starter_0").label, starter["ell"])
+        app.button(key="starter_0").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.chat_message[0].text[0].value, starter["ell"])
+        self.assertNotIn("tsd_in", app.session_state["turns"][0])
+
+    @patch("pipeline.httpx.post")
+    def test_translator_section_translates_both_ways_and_keeps_the_chat(self, post):
+        translator, assistant = routed(post)
+        assistant.return_value = gemini_response("Απάντηση")
+        translator.return_value = ollama_response("Τσακώνικα")
+        app = english_app()
+        app.selectbox(key="gemini_model").select("gemma-4-31b-it").run()
+        app.segmented_control(key="input_lang").select("el").run()
+        send(app, "Καλημέρα")
+        app.segmented_control(key="section").select("translator").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.chat_message), 0)
+        self.assertEqual([box.key for box in app.selectbox], ["translator_backend"])
+        app.text_area(key="source_text").set_value("  Καλησπέρα  ")
+        app.button(key="translate").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.code[0].value, "Τσακώνικα")
+        self.assertIn("Translate from Greek to Tsakonian:\n\nΚαλησπέρα",
+                      translator.call_args.kwargs["json"]["prompt"])
+        app.segmented_control(key="direction").select("tsd_el").run()
+        self.assertEqual(len(app.code), 0)  # the result belonged to the other direction
+        translator.return_value = ollama_response("Ελληνικά")
+        app.button(key="translate").click().run()
+        self.assertEqual(app.code[0].value, "Ελληνικά")
+        self.assertEqual(assistant.call_count, 1)  # translating never asks the assistant
+        app.segmented_control(key="section").select("chat").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.selectbox(key="gemini_model").value, "gemma-4-31b-it")
+        self.assertEqual(app.segmented_control(key="input_lang").value, "el")
+        self.assertEqual(len(app.chat_message), 2)
+        app.segmented_control(key="section").select("translator").run()
+        self.assertEqual(app.text_area(key="source_text").value, "  Καλησπέρα  ")
+
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "", "TSD_CHAT_PUBLIC": "1"})
+    @patch("micro.is_ready", return_value=True)
+    @patch("micro.translate", return_value="Τσακώνικα")
+    def test_translator_needs_no_key_on_a_shared_server(self, translator, ready):
+        app = english_app()
+        app.segmented_control(key="section").select("translator").run()
+        app.text_area(key="source_text").set_value("Καλημέρα")
+        app.button(key="translate").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.code[0].value, "Τσακώνικα")
+        self.assertEqual(len(app.sidebar.warning), 0)
+
+    @patch("pipeline.httpx.post")
     def test_activity_log_records_each_stage_of_a_turn(self, post):
         translator, assistant = routed(post)
         assistant.return_value = gemini_response("Απάντηση")

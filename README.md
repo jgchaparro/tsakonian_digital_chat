@@ -43,6 +43,18 @@ model (1.1 GB) again before the first translation.
 
 Other shared servers can use `streamlit_app.py` too. Do not publish `app.py` itself.
 
+## Chat and translator
+
+The buttons under the header switch between two sections; the conversation is kept.
+
+- **Chat**: talk with Leonida. **I write in** says whether your messages are in
+  Tsakonian (default) or Greek. Leonida answers in Tsakonian either way, with the Greek
+  underneath. A Greek message goes straight to the reply assistant, without translation
+  or orthography conversion.
+- **Translator**: one text of up to 2000 characters, Greek → Tsakonian or
+  Tsakonian → Greek, with a button to copy the result. It uses the translator and
+  orthography of the sidebar, and needs no reply assistant or API key.
+
 ## Orthography: Kostakis or Marneris
 
 Pick the orthography in the sidebar, or set `ORTHOGRAPHY=marneris` in `.env`.
@@ -98,7 +110,8 @@ Repository: [jgchaparro/tsakonian_digital_chat](https://github.com/jgchaparro/ts
 The app uses the **Tsakonian Digital Lab** branding in its interface.
 
 A small Streamlit chat: Tsakonian → Greek with Leonida Micro → Greek reply
-from local Google Gemma 4 E4B → Tsakonian with Leonida Micro.
+from local Google Gemma 4 E4B → Tsakonian with Leonida Micro. Messages written in
+Greek skip the first step. A translator section translates single texts both ways.
 KriKri, Google AI Studio (Gemini and Gemma) and OpenAI are selectable alternatives.
 Greek text appears beneath each message; pipeline details disappear when a turn
 completes. The reply assistant receives the last ten completed Greek conversation
@@ -188,7 +201,7 @@ are disabled until the pending message finishes or you choose **Discard message*
 **Clear conversation** clears both completed turns and the pending message.
 Pending results are held in memory and do not survive a new browser session or
 server restart. Failed turns are added to conversation history only after all
-three steps succeed. Pipeline completion verifies connectivity and
+their steps succeed. Pipeline completion verifies connectivity and
 request handling; translation quality still needs review by a Tsakonian speaker.
 
 ## Greek reply assistant
@@ -286,7 +299,7 @@ The Greek reply assistant's system prompt (`GREEK_SYSTEM` in `pipeline.py`)
 introduces it as Leonida, a digital assistant for chatting in Greek and Tsakonian
 that is here to help the user speak Tsakonian. It knows that the user writes in
 Tsakonian, that messages reach it translated into Greek and that its reply is
-translated back, so it asks for clarification when a translation makes no sense.
+translated back (the prompt is the same for messages written in Greek), so it asks for clarification when a translation makes no sense.
 Leonida's translation prompts are unchanged.
 
 ## Interface language and starter phrases
@@ -303,7 +316,9 @@ texts are translated once from the Greek ones by Leonida, then reviewed by hand:
 The script fills only empty `tsd` values, so reviewed corrections are never
 overwritten; clear a value to translate it again. When a conversation is empty,
 Leonida greets the user and offers the starter phrases as buttons; clicking one
-sends it with its stored Greek (`ell`), so the first translation step is skipped. Starters without a Tsakonian text are hidden.
+sends it with its stored Greek (`ell`), so the first translation step is skipped. In
+Greek input mode the buttons show and send the Greek. Starters without a Tsakonian text
+are hidden.
 
 ## Activity log
 
@@ -313,7 +328,8 @@ ignored by Git). It records, per session id:
 - each message the user types or starter they click;
 - each stage with its model, duration, input text and result: Tsakonian → Greek
   (Leonida), the Greek reply (Ollama, AI Studio or OpenAI) and Greek → Tsakonian (Leonida);
-- skipped stages, failures, retries, discarded turns and cleared conversations.
+- skipped stages, failures, retries, discarded turns and cleared conversations;
+- each translation made in the translator section.
 
 The log holds conversation text, so keep it private. Set `LOG_LEVEL` (for example
 `WARNING`) in `.env` to log less.

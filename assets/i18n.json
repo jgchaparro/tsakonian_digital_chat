@@ -61,9 +61,9 @@
       "tsd": "Απόλ̣υμα"
     },
     "welcome": {
-      "en": "I'm Leonida, a digital assistant for chatting in Greek and Tsakonian. Write to me in Tsakonian and I'll reply in Tsakonian, with the Greek underneath.",
-      "el": "Είμαι ο Λεωνίδας, ένας ψηφιακός βοηθός για συνομιλία στα ελληνικά και στα τσακώνικα. Γράψε μου στα τσακώνικα και θα σου απαντήσω στα τσακώνικα, με τα ελληνικά από κάτω.",
-      "tsd": "Ένι ο Λεωνίδα, ένα ψηφιακό βοηθέ για συνομιλία τ̔α τσακώνικα. Γράψε μι τ̔α τσακώνικα τσ̑αι θα ντι απαντίου τ̔α τσακώνικα, με τα ελληνικά ακατούσε."
+      "en": "I'm Leonida, a digital assistant for chatting in Greek and Tsakonian. Write to me in Tsakonian or in Greek and I'll reply in Tsakonian, with the Greek underneath.",
+      "el": "Είμαι ο Λεωνίδας, ένας ψηφιακός βοηθός για συνομιλία στα ελληνικά και στα τσακώνικα. Γράψε μου στα τσακώνικα ή στα ελληνικά και θα σου απαντήσω στα τσακώνικα, με τα ελληνικά από κάτω.",
+      "tsd": "Ένι ο Λεωνίδα, ένα ψηφιακό βοηθέ για συνομιλία τ̔α τσακώνικα. Γράψε μι τ̔α τσακώνικα νη τ̔α ελληνικά τσ̑αι θα ντι απαντίου τ̔α τσακώνικα, με τα ελληνικά ακατούσε."
     },
     "try_these": {
       "en": "Try one of these:",
@@ -244,6 +244,41 @@
       "en": "The key could not be checked with Google.",
       "el": "Δεν ήταν δυνατός ο έλεγχος του κλειδιού στην Google.",
       "tsd": ""
+    },
+    "section_chat": {
+      "en": "Chat",
+      "el": "Συνομιλία",
+      "tsd": "Συνομιλία"
+    },
+    "input_lang": {
+      "en": "I write in",
+      "el": "Γράφω στα",
+      "tsd": "Ένι γράφου τ̔α"
+    },
+    "lang_tsd": {
+      "en": "Tsakonian",
+      "el": "Τσακώνικα",
+      "tsd": "Τσακώνικα"
+    },
+    "lang_el": {
+      "en": "Greek",
+      "el": "Ελληνικά",
+      "tsd": "Ελληνικά"
+    },
+    "placeholder_el": {
+      "en": "Write in Greek…",
+      "el": "Γράψε στα ελληνικά…",
+      "tsd": "Γράψε τ̔α ελληνικά…"
+    },
+    "source_placeholder": {
+      "en": "Text to translate…",
+      "el": "Γράψε το κείμενο για μετάφραση…",
+      "tsd": "Γράψε το κείμενε για μετάφραση…"
+    },
+    "translate_button": {
+      "en": "Translate",
+      "el": "Μετάφρασε",
+      "tsd": "Μετάφρασε"
     }
   },
   "starters": [

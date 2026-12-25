@@ -80,6 +80,12 @@ DEFAULT_TRANSLATOR = (local_settings.get("TRANSLATOR") or os.environ.get("TRANSL
                       or ("endpoint" if TRANSLATOR_URL else "micro"))
 DEFAULT_ORTHOGRAPHY = local_settings.get("ORTHOGRAPHY") or os.environ.get("ORTHOGRAPHY", "kostakis")
 MODEL_LABELS = {DEFAULT_OLLAMA_MODEL: "Google Gemma 4 E4B", KRIKRI_MODEL: "ILSP KriKri 8B (Greek)"}
+SECTIONS = {"chat": "section_chat", "translator": "translator"}
+INPUT_LANGUAGES = {"tsd": "lang_tsd", "el": "lang_el"}
+DIRECTIONS = {"el_tsd": ("Greek", "Tsakonian"), "tsd_el": ("Tsakonian", "Greek")}
+# Streamlit forgets the value of a widget that is not drawn; these survive a change of section.
+KEPT_CHOICES = ("greek_backend", "local_greek_model", "gemini_model", "openai_model",
+                "show_greek", "input_lang", "direction", "source_text")
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -204,6 +210,12 @@ if "orthography" not in st.session_state:
     st.session_state.orthography = DEFAULT_ORTHOGRAPHY if DEFAULT_ORTHOGRAPHY in ORTHOGRAPHIES else "kostakis"
 if "translator_backend" not in st.session_state:
     st.session_state.translator_backend = DEFAULT_TRANSLATOR if DEFAULT_TRANSLATOR in TRANSLATORS else "micro"
+for key, default in (("section", "chat"), ("input_lang", "tsd"), ("direction", "el_tsd")):
+    if key not in st.session_state:
+        st.session_state[key] = default
+for key in KEPT_CHOICES:
+    if key in st.session_state:
+        st.session_state[key] = st.session_state[key]
 ORTHOGRAPHY = st.session_state.orthography
 
 
@@ -232,13 +244,19 @@ def new_turn(typed, kostakis=None):
     return {"tsd_in": typed, "tsd_kostakis": kostakis or to_kostakis(typed), "orthography": ORTHOGRAPHY}
 
 
+def greek_turn(typed):
+    """A message written in Greek, which needs no translation before the reply."""
+    return {"ell_in": typed, "input": "el"}
+
+
 def submit():
     """Queue the message before the rerun, so the page is locked while it is answered."""
     typed = st.session_state.message.strip()
     if typed and st.session_state.get("pending_turn") is None:
-        note(f"user message: {clip(typed)}")
-        st.session_state.pending_turn = new_turn(typed)
-        if ORTHOGRAPHY == "marneris":
+        in_greek = st.session_state.input_lang == "el"
+        note(f"user message{' in Greek' if in_greek else ''}: {clip(typed)}")
+        st.session_state.pending_turn = greek_turn(typed) if in_greek else new_turn(typed)
+        if ORTHOGRAPHY == "marneris" and not in_greek:
             note(f"Marneris -> Kostakis: {clip(st.session_state.pending_turn['tsd_kostakis'])}")
 
 
@@ -252,7 +270,14 @@ def retry():
 render_header(t, st.context.theme.type)
 
 # A change of setting would restart the reply in progress; only Clear stays active.
-busy = st.session_state.get("pending_turn") is not None and "error" not in st.session_state.pending_turn
+# The reply is only in progress while the chat is on screen.
+busy = (st.session_state.section == "chat" and st.session_state.get("pending_turn") is not None
+        and "error" not in st.session_state.pending_turn)
+section_labels = {section: t(label) for section, label in SECTIONS.items()}
+SECTION = st.segmented_control(
+    "Section", list(SECTIONS), key="section", required=True, label_visibility="collapsed",
+    format_func=section_labels.get, disabled=busy,
+)
 
 with st.sidebar:
     st.segmented_control(
@@ -269,77 +294,58 @@ with st.sidebar:
             caps(t("translator")), list(TRANSLATORS), key="translator_backend",
             format_func=TRANSLATORS.get, disabled=busy,
         )
-    default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND")
-    if default_backend not in BACKENDS:
-        default_backend = BACKENDS[0]
-    # Apply edited defaults to open sessions once, while retaining later
-    # choices made with the settings controls and all conversation state.
-    defaults = (default_backend, OLLAMA_CHAT_MODEL, *API_DEFAULTS.values())
-    if st.session_state.get("assistant_defaults") != defaults:
-        st.session_state.greek_backend = default_backend
-        st.session_state.local_greek_model = OLLAMA_CHAT_MODEL
-        for name, default in API_DEFAULTS.items():
-            st.session_state[f"{name}_model"] = default
-        st.session_state.assistant_defaults = defaults
-    backend = BACKENDS[0]
-    if len(BACKENDS) > 1:
-        backend = st.segmented_control(
-            caps(t("assistant")), BACKENDS, key="greek_backend", required=True,
-            format_func=lambda value: PROVIDERS[value]["label"] if value in PROVIDERS else "Ollama",
-            width="stretch", disabled=busy, on_change=remember, args=("GREEK_BACKEND", "greek_backend"),
-        )
-    api_key = None
-    if backend == "ollama":
-        local_models = list(dict.fromkeys([
-            OLLAMA_CHAT_MODEL, DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL,
-            *installed_ollama_models(OLLAMA_BASE_URL, LEONIDA_MODEL),
-        ]))
-        OLLAMA_CHAT_MODEL = st.selectbox(
-            caps(t("model")), local_models, key="local_greek_model",
-            format_func=lambda value: MODEL_LABELS.get(value, value), disabled=busy,
-            on_change=remember, args=("OLLAMA_CHAT_MODEL", "local_greek_model"),
-        )
-        st.caption(t("local_caption"))
-    else:
-        if backend == "gemini":
-            api_key = gemini_key_settings(busy)
+    if SECTION == "chat":
+        default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND")
+        if default_backend not in BACKENDS:
+            default_backend = BACKENDS[0]
+        # Apply edited defaults to open sessions once, while retaining later
+        # choices made with the settings controls and all conversation state.
+        defaults = (default_backend, OLLAMA_CHAT_MODEL, *API_DEFAULTS.values())
+        if st.session_state.get("assistant_defaults") != defaults:
+            st.session_state.greek_backend = default_backend
+            st.session_state.local_greek_model = OLLAMA_CHAT_MODEL
+            for name, default in API_DEFAULTS.items():
+                st.session_state[f"{name}_model"] = default
+            st.session_state.assistant_defaults = defaults
+        backend = BACKENDS[0]
+        if len(BACKENDS) > 1:
+            backend = st.segmented_control(
+                caps(t("assistant")), BACKENDS, key="greek_backend", required=True,
+                format_func=lambda value: PROVIDERS[value]["label"] if value in PROVIDERS else "Ollama",
+                width="stretch", disabled=busy, on_change=remember, args=("GREEK_BACKEND", "greek_backend"),
+            )
+        api_key = None
+        if backend == "ollama":
+            local_models = list(dict.fromkeys([
+                OLLAMA_CHAT_MODEL, DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL,
+                *installed_ollama_models(OLLAMA_BASE_URL, LEONIDA_MODEL),
+            ]))
+            OLLAMA_CHAT_MODEL = st.selectbox(
+                caps(t("model")), local_models, key="local_greek_model",
+                format_func=lambda value: MODEL_LABELS.get(value, value), disabled=busy,
+                on_change=remember, args=("OLLAMA_CHAT_MODEL", "local_greek_model"),
+            )
+            st.caption(t("local_caption"))
         else:
-            api_key = provider_key(backend, os.environ)
-        API_MODEL = st.selectbox(
-            caps(t("model")), API_MODELS[backend], key=f"{backend}_model",
-            format_func=lambda value: GEMINI_TEXT_MODELS.get(value, value), disabled=busy,
-            on_change=remember, args=(f"{backend.upper()}_MODEL", f"{backend}_model"),
-        )
-        st.caption(t(f"{backend}_caption"))
-        if backend == "openai" and not api_key:
-            st.warning(t("missing_key_openai"))
-    st.toggle(caps(t("show_greek")), key="show_greek", disabled=busy)
-    st.divider()
-    if st.button(t("clear"), icon=":material/delete:", width="stretch"):
-        note(f"conversation cleared ({len(st.session_state.get('turns', []))} turns)")
-        st.session_state.turns = []
-        st.session_state.pending_turn = None
-        st.rerun()
-
-show_greek = st.session_state.show_greek
-waiting = st.session_state.get("pending_turn")
-# The placeholder tells why the composer is locked.
-if backend in PROVIDERS and not api_key:
-    hint = "locked_key_public" if PUBLIC else "locked_key"
-elif waiting is not None:
-    hint = "locked_failed" if "error" in waiting else "locked_busy"
-else:
-    hint = "placeholder"
-locked = hint != "placeholder"
-with st.bottom:
-    with st.form("composer", clear_on_submit=True, border=False):
-        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-            st.text_input(t("placeholder"), key="message", placeholder=t(hint),
-                          label_visibility="collapsed", disabled=locked)
-            st.form_submit_button(t("send"), key="send", type="primary", icon=":material/send:",
-                                  disabled=locked, on_click=submit)
-
-client = OpenAI(api_key=api_key, timeout=60, max_retries=0) if backend == "openai" and api_key else None
+            if backend == "gemini":
+                api_key = gemini_key_settings(busy)
+            else:
+                api_key = provider_key(backend, os.environ)
+            API_MODEL = st.selectbox(
+                caps(t("model")), API_MODELS[backend], key=f"{backend}_model",
+                format_func=lambda value: GEMINI_TEXT_MODELS.get(value, value), disabled=busy,
+                on_change=remember, args=(f"{backend.upper()}_MODEL", f"{backend}_model"),
+            )
+            st.caption(t(f"{backend}_caption"))
+            if backend == "openai" and not api_key:
+                st.warning(t("missing_key_openai"))
+        st.toggle(caps(t("show_greek")), key="show_greek", disabled=busy)
+        st.divider()
+        if st.button(t("clear"), icon=":material/delete:", width="stretch"):
+            note(f"conversation cleared ({len(st.session_state.get('turns', []))} turns)")
+            st.session_state.turns = []
+            st.session_state.pending_turn = None
+            st.rerun()
 
 
 TRANSLATOR_NAME = micro.NAME if TRANSLATOR == "micro" else LEONIDA_MODEL
@@ -370,6 +376,79 @@ def timed(stage, model, source, call):
     return result
 
 
+def show_translator():
+    """One text at a time, in either direction, without the reply assistant."""
+    names = {"Tsakonian": t("lang_tsd"), "Greek": t("lang_el")}
+    labels = {key: " → ".join(names[language] for language in pair) for key, pair in DIRECTIONS.items()}
+    direction = st.segmented_control(
+        "Direction", list(DIRECTIONS), key="direction", required=True, label_visibility="collapsed",
+        format_func=labels.get,
+    )
+    origin, target = DIRECTIONS[direction]
+    with st.form("translator_form", border=False):
+        typed = st.text_area(t("source_placeholder"), key="source_text", placeholder=t("source_placeholder"),
+                             label_visibility="collapsed", height=160, max_chars=2000)
+        submitted = st.form_submit_button(t("translate_button"), key="translate", type="primary",
+                                          icon=":material/translate:")
+    if submitted and typed.strip():
+        st.session_state.pop("translation", None)
+        source = typed.strip()
+        if origin == "Tsakonian" and ORTHOGRAPHY == "marneris":
+            source = to_kostakis(source)
+        try:
+            if TRANSLATOR == "micro" and not micro.is_ready():
+                with st.status(t("status_model")) as status:
+                    micro.download(progress=status.write)
+                    status.update(state="complete")
+            with st.spinner(t("status_to_greek" if target == "Greek" else "status_to_tsd")):
+                result = timed(f"{origin} → {target}", TRANSLATOR_NAME, source,
+                               lambda: leonida(source, origin, target))
+        except Exception as e:
+            st.error(f"{t('error_failed')} {e}")
+        else:
+            st.session_state.translation = {"direction": direction, "text": result}
+    translation = st.session_state.get("translation")
+    if translation and translation["direction"] == direction:
+        with st.container(key="translation"):
+            st.code(spell(translation["text"]) if target == "Tsakonian" else translation["text"],
+                    language=None, wrap_lines=True)
+
+
+if SECTION == "translator":
+    show_translator()
+    render_footer(t)
+    st.stop()
+
+show_greek = st.session_state.show_greek
+waiting = st.session_state.get("pending_turn")
+# The placeholder tells why the composer is locked.
+if backend in PROVIDERS and not api_key:
+    hint = "locked_key_public" if PUBLIC else "locked_key"
+elif waiting is not None:
+    hint = "locked_failed" if "error" in waiting else "locked_busy"
+else:
+    hint = "placeholder"
+locked = hint != "placeholder"
+if not locked and st.session_state.input_lang == "el":
+    hint = "placeholder_el"
+with st.bottom:
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.caption(t("input_lang"), width="content")
+        input_labels = {language: t(label) for language, label in INPUT_LANGUAGES.items()}
+        st.segmented_control(
+            t("input_lang"), list(INPUT_LANGUAGES), key="input_lang", required=True,
+            label_visibility="collapsed", format_func=input_labels.get, disabled=busy,
+        )
+    with st.form("composer", clear_on_submit=True, border=False):
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.text_input(t("placeholder"), key="message", placeholder=t(hint),
+                          label_visibility="collapsed", disabled=locked)
+            st.form_submit_button(t("send"), key="send", type="primary", icon=":material/send:",
+                                  disabled=locked, on_click=submit)
+
+client = OpenAI(api_key=api_key, timeout=60, max_retries=0) if backend == "openai" and api_key else None
+
+
 def show_turn(turn):
     show_user_message(turn)
     with st.chat_message("assistant", avatar=FAVICON):
@@ -397,6 +476,8 @@ def show_message_text(text, greek_text=None, *, role):
 
 def show_user_message(turn):
     with st.chat_message("user"):
+        if turn.get("input") == "el":
+            return show_message_text(turn["ell_in"], role="user")
         # Shown as typed, unless the orthography has been changed since.
         same = turn.get("orthography", "kostakis") == ORTHOGRAPHY
         text = turn["tsd_in"] if same else spell(turn.get("tsd_kostakis", turn["tsd_in"]))
@@ -412,11 +493,13 @@ for turn in st.session_state.turns:
     show_turn(turn)
 
 if not st.session_state.turns and st.session_state.pending_turn is None:
-    starter = render_welcome(texts, t, st.session_state.ui_lang, show_greek, spell)
+    in_greek = st.session_state.input_lang == "el"
+    starter = render_welcome(texts, t, st.session_state.ui_lang, show_greek, spell, in_greek)
     if starter:
         # The stored Greek is the exact source of the phrase, so it needs no translating.
-        note(f"starter clicked: {clip(starter['tsd'])}")
-        st.session_state.pending_turn = {**new_turn(spell(starter["tsd"]), starter["tsd"]), "ell_in": starter["ell"]}
+        note(f"starter clicked: {clip(starter['ell' if in_greek else 'tsd'])}")
+        st.session_state.pending_turn = greek_turn(starter["ell"]) if in_greek else {
+            **new_turn(spell(starter["tsd"]), starter["tsd"]), "ell_in": starter["ell"]}
         st.rerun()
 
 pending = st.session_state.pending_turn
@@ -435,13 +518,16 @@ if pending is not None:
                     note("failed turn discarded")
                     st.session_state.pending_turn = None
                     st.rerun()
-                if "ell_in" in pending:
+                steps = []
+                if "ell_in" in pending and pending.get("input") != "el":
+                    steps.append(("Leonida (Tsakonian → Greek)", pending["ell_in"]))
+                if "ell_out" in pending:
+                    steps.append((f"{pending.get('greek_model', 'Assistant')} (Greek reply)", pending["ell_out"]))
+                if steps:
                     with st.expander(t("completed_steps"), expanded=True):
-                        st.markdown("**1. Leonida (Tsakonian → Greek)**")
-                        st.text(pending["ell_in"])
-                        if "ell_out" in pending:
-                            st.markdown(f"**2. {pending.get('greek_model', 'Assistant')} (Greek reply)**")
-                            st.text(pending["ell_out"])
+                        for number, (name, text) in enumerate(steps, 1):
+                            st.markdown(f"**{number}. {name}**")
+                            st.text(text)
 
         if run_turn:
             reply_model = API_MODEL if backend in PROVIDERS else OLLAMA_CHAT_MODEL
@@ -462,7 +548,7 @@ if pending is not None:
                             "Tsakonian → Greek", TRANSLATOR_NAME, source,
                             lambda: leonida(source, "Tsakonian", "Greek"))
                         show_greek_translation(greek_slot, pending["ell_in"])
-                    else:
+                    elif pending.get("input") != "el":
                         note(f"Tsakonian → Greek skipped, stored Greek: {clip(pending['ell_in'])}")
                     stage = t("status_thinking")
                     status.update(label=stage)
