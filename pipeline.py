@@ -10,29 +10,20 @@ KRIKRI_MODEL = "hf.co/ilsp/Llama-Krikri-8B-Instruct-GGUF:Q4_K_M"
 GEMINI_API = "https://generativelanguage.googleapis.com/v1beta"
 GEMINI_KEY_URL = "https://aistudio.google.com/apikey"
 
-# Greek-reply providers reached with an API key; models can be extended in <models_env>.
+# Greek-reply providers reached with an API key; OpenAI's models can be extended in <models_env>.
 PROVIDERS = {
     "gemini": {"label": "AI Studio", "key_envs": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-               # The alias follows Google's current Flash model, so it does not expire.
-               "default_model": "gemini-flash-latest", "models_env": "GEMINI_MODELS"},
+               "default_model": "gemini-3.5-flash-lite"},
     "openai": {"label": "OpenAI", "key_envs": ("OPENAI_API_KEY",),
                "default_model": "gpt-5-mini", "models_env": "OPENAI_MODELS"},
 }
 
-# Offered until the model list of the key can be read.
+# The only AI Studio models offered, in the order shown.
 GEMINI_TEXT_MODELS = {
-    "gemini-flash-latest": "Gemini Flash (latest)",
-    "gemma-4-31b-it": "Gemma 4 31B",
-    "gemma-4-26b-a4b-it": "Gemma 4 26B A4B",
-    "gemini-3.8-flash": "Gemini 3.8 Flash",
-    "gemini-3.6-flash": "Gemini 3.6 Flash",
     "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
-    "gemini-3.1-pro-preview": "Gemini 3.1 Pro Preview",
+    "gemini-3.1-flash-lite": "Gemini 3.1 Flash-Lite",
+    "gemma-4-31b-it": "Gemma 4 31B",
 }
-# Listed by the API, but too old or not for text conversations.
-GEMINI_OLD = ("gemini-1", "gemini-2", "gemma-1", "gemma-2", "gemma-3")
-GEMINI_NOT_CHAT = ("image", "tts", "live", "audio", "embedding", "robotics", "omni",
-                   "computer", "transcribe", "translate")
 
 
 class ReplyError(ValueError):
@@ -159,19 +150,9 @@ def _gemini(send, path, api_key, **options):
     return response.json()
 
 
-def list_gemini_models(api_key):
-    """Chat models of this key as {id: display name}: Gemma 4 first, then Gemini 3 onwards."""
-    result = _gemini(httpx.get, "models", api_key, params={"pageSize": 1000},
-                     timeout=httpx.Timeout(5, connect=3))
-    models = {}
-    for model in result.get("models", []):
-        name = model.get("name", "").removeprefix("models/")
-        if (name.startswith(("gemini-", "gemma-")) and not name.startswith(GEMINI_OLD)
-                and "generateContent" in model.get("supportedGenerationMethods", [])
-                and not any(word in name for word in GEMINI_NOT_CHAT)):
-            models[name] = model.get("displayName") or name
-    return dict(sorted(models.items(), key=lambda item: (item[0].startswith("gemma-"), item[0]),
-                       reverse=True))
+def check_gemini_key(api_key):
+    """Raise if Google rejects the key or cannot be reached."""
+    _gemini(httpx.get, "models", api_key, params={"pageSize": 1}, timeout=httpx.Timeout(5, connect=3))
 
 
 def parse_model_list(value, default):

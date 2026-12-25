@@ -240,9 +240,9 @@
       "el": "Χρησιμοποιείται το ρυθμισμένο κλειδί",
       "tsd": ""
     },
-    "models_unavailable": {
-      "en": "The model list could not be read; showing the usual ones.",
-      "el": "Η λίστα μοντέλων δεν διαβάστηκε· εμφανίζονται τα συνηθισμένα.",
+    "key_unchecked": {
+      "en": "The key could not be checked with Google.",
+      "el": "Δεν ήταν δυνατός ο έλεγχος του κλειδιού στην Google.",
       "tsd": ""
     }
   },

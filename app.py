@@ -29,7 +29,7 @@ load_helpers(Path(pipeline_module.__file__).stat().st_mtime_ns,
              Path(ui_module.__file__).stat().st_mtime_ns)
 
 from pipeline import (DEFAULT_OLLAMA_MODEL, GEMINI_KEY_URL, GEMINI_TEXT_MODELS, KRIKRI_MODEL,
-                      PROVIDERS, ask_gemini, ask_ollama, ask_openai, list_gemini_models,
+                      PROVIDERS, ask_gemini, ask_ollama, ask_openai, check_gemini_key,
                       list_ollama_models, parse_model_list, provider_key, translate)
 from activity_log import clip, log, setup_logging
 from orthography import ORTHOGRAPHIES, to_kostakis, to_marneris
@@ -47,8 +47,11 @@ API_DEFAULTS = {
     name: local_settings.get(f"{name.upper()}_MODEL") or os.environ.get(f"{name.upper()}_MODEL")
     or provider["default_model"] for name, provider in PROVIDERS.items()
 }
+# AI Studio offers a fixed list, so any other saved model gives way to the default.
+if API_DEFAULTS["gemini"] not in GEMINI_TEXT_MODELS:
+    API_DEFAULTS["gemini"] = PROVIDERS["gemini"]["default_model"]
 API_MODELS = {
-    name: list(dict.fromkeys([
+    name: list(GEMINI_TEXT_MODELS) if name == "gemini" else list(dict.fromkeys([
         *parse_model_list(local_settings.get(provider["models_env"])
                           or os.environ.get(provider["models_env"]), API_DEFAULTS[name]),
         provider["default_model"],
@@ -85,12 +88,13 @@ def installed_ollama_models(base_url, translator_model):
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def gemini_models(api_key):
-    """The models of this key, or why they cannot be read."""
+def gemini_key_problem(api_key):
+    """Why Google does not accept the key now, or None."""
     try:
-        return list_gemini_models(api_key), None
+        check_gemini_key(api_key)
     except (httpx.HTTPError, ValueError) as error:
-        return {}, getattr(error, "kind", None) or "offline"
+        return getattr(error, "kind", None) or "offline"
+    return None
 
 
 def is_local():
@@ -118,7 +122,7 @@ def connect_gemini():
     key = st.session_state.gemini_key_input.strip()
     if not key:
         return
-    if gemini_models(key)[1] == "key":
+    if gemini_key_problem(key) == "key":
         st.session_state.gemini_key_rejected = True
         return
     if st.session_state.get("gemini_remember") and is_local():
@@ -150,7 +154,7 @@ def gemini_key_settings(disabled):
     session = st.session_state.get("gemini_key")
     # A key saved from the app wins over an older copy in the environment.
     key = session or saved or provider_key("gemini", os.environ)
-    problem = gemini_models(key)[1] if key else None
+    problem = gemini_key_problem(key) if key else None
     rejected = st.session_state.pop("gemini_key_rejected", False)
     if key:
         source = "key_session" if session else "key_saved" if saved else "key_env"
@@ -158,7 +162,7 @@ def gemini_key_settings(disabled):
         tail = f" (…{key[-4:]})" if session or is_local() else ""
         st.caption(f":material/check_circle: {t(source)}{tail}" if problem != "key" else f"{t(source)}{tail}")
         if problem:
-            st.warning(t("error_key" if problem == "key" else "models_unavailable"))
+            st.warning(t("error_key" if problem == "key" else "key_unchecked"))
         if session or (saved and is_local()):
             st.button(t("remove_key"), key="gemini_forget", on_click=forget_gemini,
                       icon=":material/key_off:", width="stretch", disabled=disabled)
@@ -297,17 +301,13 @@ with st.sidebar:
         )
         st.caption(t("local_caption"))
     else:
-        models, names = API_MODELS[backend], {}
         if backend == "gemini":
             api_key = gemini_key_settings(busy)
-            listed = gemini_models(api_key)[0] if api_key else {}
-            models = list(dict.fromkeys([*models, *(listed or GEMINI_TEXT_MODELS)]))
-            names = {**GEMINI_TEXT_MODELS, **listed}
         else:
             api_key = provider_key(backend, os.environ)
         API_MODEL = st.selectbox(
-            caps(t("model")), models, key=f"{backend}_model",
-            format_func=lambda value: names.get(value, value), disabled=busy,
+            caps(t("model")), API_MODELS[backend], key=f"{backend}_model",
+            format_func=lambda value: GEMINI_TEXT_MODELS.get(value, value), disabled=busy,
             on_change=remember, args=(f"{backend.upper()}_MODEL", f"{backend}_model"),
         )
         st.caption(t(f"{backend}_caption"))

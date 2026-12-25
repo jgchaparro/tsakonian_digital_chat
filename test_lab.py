@@ -10,7 +10,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from pipeline import (DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL, GREEK_SYSTEM, TRANSLATION_SYSTEM,
-                      ask_gemini, ask_ollama, ask_openai, list_gemini_models,
+                      ask_gemini, ask_ollama, ask_openai, check_gemini_key,
                       list_ollama_models, parse_model_list, provider_key, translate)
 from ui import caps, load_texts
 
@@ -333,20 +333,15 @@ class PipelineTests(unittest.TestCase):
             ask_gemini("k", "gemini-flash-latest", [], "question")
         self.assertEqual(raised.exception.kind, "timeout")
 
-    def test_gemini_model_list_keeps_current_chat_models_with_gemma_first(self):
-        chat = ["generateContent"]
+    def test_gemini_key_check_sends_the_key_and_reports_a_rejected_one(self):
         self.get.side_effect = None
-        self.get.return_value = httpx.Response(200, json={"models": [
-            {"name": "models/gemini-3.8-flash", "displayName": "Gemini 3.8 Flash", "supportedGenerationMethods": chat},
-            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": chat},
-            {"name": "models/gemini-3.8-flash-image", "supportedGenerationMethods": chat},
-            {"name": "models/gemini-embedding-001", "supportedGenerationMethods": ["embedContent"]},
-            {"name": "models/gemma-3-27b-it", "supportedGenerationMethods": chat},
-            {"name": "models/gemma-4-31b-it", "displayName": "Gemma 4 31B IT", "supportedGenerationMethods": chat},
-        ]}, request=httpx.Request("GET", "https://generativelanguage.googleapis.com/v1beta/models"))
-        self.assertEqual(list(list_gemini_models("k").items()),
-                         [("gemma-4-31b-it", "Gemma 4 31B IT"), ("gemini-3.8-flash", "Gemini 3.8 Flash")])
+        self.get.return_value = httpx.Response(200, json={"models": []}, request=httpx.Request(
+            "GET", "https://generativelanguage.googleapis.com/v1beta/models"))
+        check_gemini_key("k")
         self.assertEqual(self.get.call_args.kwargs["headers"], {"x-goog-api-key": "k"})
+        self.get.return_value = gemini_error(400, "API key not valid. Please pass a valid API key.")
+        with self.assertRaisesRegex(ValueError, "not valid"):
+            check_gemini_key("wrong")
 
     def test_openai_reasoning_models_use_completion_tokens_and_no_temperature(self):
         client = Mock()
@@ -479,8 +474,9 @@ class PipelineTests(unittest.TestCase):
             again = english_app()
             self.assertEqual(again.segmented_control(key="greek_backend").value, "gemini")
             self.assertEqual(again.selectbox(key="gemini_model").value, "gemma-4-31b-it")
-            # The usual default stays on offer, and going back to Ollama is remembered too.
-            self.assertIn("Gemini Flash (latest)", again.selectbox(key="gemini_model").options)
+            self.assertEqual(again.selectbox(key="gemini_model").options,
+                             ["Gemini 3.5 Flash-Lite", "Gemini 3.1 Flash-Lite", "Gemma 4 31B"])
+            # Going back to Ollama is remembered too.
             again.segmented_control(key="greek_backend").select("ollama").run()
             self.assertEqual(english_app().segmented_control(key="greek_backend").value, "ollama")
 
@@ -555,7 +551,7 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(caps(text), expected)
 
     @patch.dict(os.environ, {"GEMINI_MODEL": "old/stale-model"})
-    @patch("dotenv.dotenv_values", return_value={"GREEK_BACKEND": "gemini", "GEMINI_MODEL": "gemma-4-26b-a4b-it"})
+    @patch("dotenv.dotenv_values", return_value={"GREEK_BACKEND": "gemini", "GEMINI_MODEL": "gemma-4-31b-it"})
     @patch("pipeline.httpx.post")
     def test_model_setting_reloads_without_losing_pending_translation(self, post, values):
         translator, assistant = routed(post)
@@ -569,9 +565,16 @@ class PipelineTests(unittest.TestCase):
         press(app, "Retry failed step")
         self.assertFalse(app.exception)
         self.assertFalse(app.error)
-        self.assertIn("gemma-4-26b-a4b-it:generateContent", assistant.call_args.args[0])
+        self.assertIn("gemma-4-31b-it:generateContent", assistant.call_args.args[0])
         self.assertEqual(translator.call_count, 1)
         self.assertEqual(app.session_state["turns"][0]["ell_in"], "Ερώτηση")
+
+    def test_saved_model_outside_the_list_gives_way_to_the_first(self):
+        self.settings.return_value = {"GREEK_BACKEND": "gemini", "GEMINI_MODEL": "gemini-flash-latest"}
+        app = english_app()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.selectbox(key="gemini_model").value, "gemini-3.5-flash-lite")
+        self.assertNotIn("gemini-flash-latest", app.selectbox(key="gemini_model").options)
 
     @patch("pipeline.httpx.post")
     def test_starter_uses_its_stored_greek_instead_of_translating(self, post):
@@ -673,7 +676,7 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(app.error)
         self.assertEqual(app.session_state["turns"], [{
             "tsd_in": "Καούρα", "ell_in": "Ερώτηση", "ell_out": "Απάντηση", "tsd_out": "Τσακώνικα",
-            "greek_model": "gemini-flash-latest",
+            "greek_model": "gemini-3.5-flash-lite",
         }])
         calls = translator.call_args_list
         self.assertEqual(calls[0].kwargs["json"]["model"], calls[1].kwargs["json"]["model"])
@@ -727,7 +730,7 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(app.session_state["turns"], [previous, {
                     "tsd_in": "Καούρα", "ell_in": "Ερώτηση",
                     "ell_out": "Απάντηση", "tsd_out": "Τσακώνικα",
-                    "greek_model": "gemini-flash-latest",
+                    "greek_model": "gemini-3.5-flash-lite",
                 }])
                 self.assertEqual(translator.call_count - before[0], 2 if failed_stage == 1 else 1)
                 self.assertEqual(assistant.call_count - before[1], 0 if failed_stage == 3 else 1)

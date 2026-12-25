@@ -239,8 +239,7 @@ Gemma model. Only Ollama keeps the conversation on this computer.
 1. Press **Get a free key** (<https://aistudio.google.com/apikey>) and create a key.
 2. Paste it under **Google AI Studio API key** and press **Connect**. A new key can
    take a minute to start working.
-3. Pick the **Model**: for example Gemma 4 31B, Gemma 4 26B A4B or a Gemini Flash.
-   The list shows the Gemma 4 and Gemini 3 (or later) chat models of your key.
+3. Pick the **Model**: Gemini 3.5 Flash-Lite, Gemini 3.1 Flash-Lite or Gemma 4 31B.
 
 With **Remember on this computer** the key is written to `.env` as `GEMINI_API_KEY`;
 **Remove key** deletes it. Without it, the key lasts for the browser session. The
@@ -256,8 +255,9 @@ There is no "Sign in with Google". The Gemini API's OAuth needs a Google Cloud p
 and OAuth client set up by whoever runs the app, and it does not give a signed-in
 visitor their own AI Studio quota.
 
-`GEMINI_MODEL` defaults to `gemini-flash-latest`; `GEMINI_MODELS` adds more. Gemini
-models think at `REPLY_REASONING_EFFORT` (`low`); Gemma 4 is asked for minimal
+`GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`; a value outside the three models
+is ignored. Google has announced that Gemini 3.1 Flash-Lite shuts down on 7 May 2027.
+Gemini models think at `REPLY_REASONING_EFFORT` (`low`); Gemma 4 is asked for minimal
 thinking. A reply has up to `REPLY_MAX_TOKENS` (2048) tokens, thinking included; a
 reply cut off there is generated once more with twice the budget, up to 4096.
 Requests time out after 120 seconds. Which models are free, and their limits, are set
@@ -355,7 +355,7 @@ the same Leonida model, incomplete answers, and switching a failed cloud reply
 to KriKri without rerunning the source translation.
 Message checks verify translation placement for both speakers, persistence after
 retry, HTML escaping, and removal of completed pipeline details. Sidebar checks
-cover the installed-model list, the AI Studio model list, entering, saving, rejecting
+cover the installed-model list, the three AI Studio models, entering, saving, rejecting
 and removing its key, blank messages and switching the interface language without
 losing the conversation.
 
