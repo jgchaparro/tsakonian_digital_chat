@@ -31,8 +31,9 @@ FREE_SPACE = 7 * 1024**3  # weights, converted model and some margin
 # before a full stop (κ. Γιάννη) is an abbreviation. ";" is the Greek question mark.
 _SENTENCE_END = re.compile(
     r"(?:(?<=[!?;;…])|(?<=\.)(?<!\b\w\.))([\"»”')]*)\s+(?=[\"«“'(—–-]*[A-ZΑ-ΩΆ-ΏΪΫ])")
-_lock = threading.Lock()
-_engine = None
+# Streamlit imports this module again after a change to the code. The loaded model is kept
+# on sys, which is never reloaded, so that a second copy of it is not loaded beside the first.
+_shared = sys.__dict__.setdefault("_leonida_micro", {"lock": threading.Lock()})
 
 
 def models_dir():
@@ -53,7 +54,7 @@ def is_ready():
 
 def download(progress=print):
     """Make the model available on this computer; does nothing if it already is."""
-    with _lock:
+    with _shared["lock"]:
         _download(progress)
     return model_path()
 
@@ -183,16 +184,15 @@ def _positions(count, width):
 
 
 def _load():
-    global _engine
     download()
-    with _lock:
-        if _engine is None:
+    with _shared["lock"]:
+        if "engine" not in _shared:
             import ctranslate2
             from tokenizers import Tokenizer
 
             path = model_path()
             charmap = json.loads((path / "tsd_charmap.json").read_text(encoding="utf-8"))["charmap"]
-            _engine = (
+            _shared["engine"] = (
                 ctranslate2.Translator(str(path), device="cpu", compute_type="int8",
                                        intra_threads=int(os.environ.get("TSD_CHAT_THREADS")
                                                          or min(8, os.cpu_count() or 4))),
@@ -200,7 +200,7 @@ def _load():
                 str.maketrans(charmap),
                 str.maketrans({mapped: original for original, mapped in charmap.items()}),
             )
-    return _engine
+    return _shared["engine"]
 
 
 def split_sentences(line):
@@ -226,7 +226,7 @@ def translate(text, origin, target):
         raise ValueError("There is nothing to translate.")
     results = translator.translate_batch(
         batch, target_prefix=[[LANGUAGES[target]]] * len(batch), beam_size=1,
-        max_decoding_length=MAX_TOKENS + 1)
+        max_decoding_length=MAX_TOKENS + 1, max_batch_size=4)  # a long text needs more memory
     translations = []
     for result in results:
         output = result.hypotheses[0]

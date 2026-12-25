@@ -125,7 +125,9 @@ def check():
     # A real turn in Marneris. No reply assistant is needed: the turn stops there.
     os.environ.update(GREEK_BACKEND="ollama", ORTHOGRAPHY="marneris", OLLAMA_BASE_URL="http://127.0.0.1:9",
                       TSD_CHAT_HOME=tempfile.mkdtemp())  # not the choices remembered in .env
-    app = AppTest.from_file(str(APP / "app.py"), default_timeout=300).run()
+    app = AppTest.from_file(str(APP / "app.py"), default_timeout=300)
+    app.session_state["section"] = "chat"
+    app.run()
     app.text_input(key="message").set_value(typed)
     app.button(key="send").click().run()
     pending = app.session_state["pending_turn"]

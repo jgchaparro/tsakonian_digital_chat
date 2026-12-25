@@ -15,10 +15,11 @@ from pipeline import (DEFAULT_OLLAMA_MODEL, KRIKRI_MODEL, GREEK_SYSTEM, TRANSLAT
 from ui import caps, load_texts
 
 
-def english_app():
+def english_app(section="chat"):
     # The app opens in Tsakonian; these tests check English labels.
     app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30)
     app.session_state["ui_lang"] = "en"
+    app.session_state["section"] = section
     return app.run()
 
 
@@ -528,6 +529,7 @@ class PipelineTests(unittest.TestCase):
     def test_server_entry_point_runs_the_app_as_public(self):
         app = AppTest.from_file(str(Path(__file__).with_name("streamlit_app.py")), default_timeout=30)
         app.session_state["ui_lang"] = "en"
+        app.session_state["section"] = "chat"
         app.run()
         send_locked = app.button(key="send").disabled
         self.assertFalse(app.exception)
@@ -680,13 +682,36 @@ class PipelineTests(unittest.TestCase):
     @patch("micro.is_ready", return_value=True)
     @patch("micro.translate", return_value="Τσακώνικα")
     def test_translator_needs_no_key_on_a_shared_server(self, translator, ready):
-        app = english_app()
-        app.segmented_control(key="section").select("translator").run()
+        app = english_app("translator")
         app.text_area(key="source_text").set_value("Καλημέρα")
         app.button(key="translate").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.code[0].value, "Τσακώνικα")
         self.assertEqual(len(app.sidebar.warning), 0)
+
+    def test_app_opens_on_the_translator_with_the_chat_settings_in_the_sidebar(self):
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30)
+        app.session_state["ui_lang"] = "en"
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.segmented_control(key="section").value, "translator")
+        self.assertEqual(len(app.text_area), 1)
+        self.assertNotIn("input_lang", [control.key for control in app.segmented_control])
+        app.segmented_control(key="section").select("chat").run()
+        self.assertIn("input_lang", [control.key for control in app.sidebar.segmented_control])
+
+    def test_reimporting_the_translator_keeps_the_loaded_model(self):
+        import importlib.util
+
+        import micro
+        loaded = object()
+        with patch.dict(micro._shared, {"engine": loaded}), patch.object(micro, "download"):
+            # What Streamlit does after a change to the code: the module is run afresh.
+            spec = importlib.util.spec_from_file_location("micro_again", micro.__file__)
+            again = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(again)
+            with patch.object(again, "download"):
+                self.assertIs(again._load(), loaded)
 
     @patch("pipeline.httpx.post")
     def test_activity_log_records_each_stage_of_a_turn(self, post):

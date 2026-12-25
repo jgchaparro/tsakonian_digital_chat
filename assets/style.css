@@ -166,4 +166,17 @@
     .lab-footer { margin-top: .75rem; padding: 1rem .5rem; }
     [data-testid="stChatMessage"] { max-width: 88%; padding: .65rem .85rem; }
     .st-key-starters { padding-left: 0; }
+    /* Full-width controls with room for a finger. */
+    .st-key-section, .st-key-direction, .st-key-translate,
+    .st-key-translate > div, .st-key-translate button { width: 100% !important; }
+    .st-key-section [role="radiogroup"], .st-key-direction [role="radiogroup"] { width: 100%; max-width: 100%; flex-wrap: nowrap; }
+    .st-key-section button, .st-key-direction button,
+    .st-key-translate button { min-height: 2.75rem; }
+    .st-key-section button, .st-key-direction button { flex: 1 1 0; min-width: 0; padding: .35rem .25rem; }
+    .st-key-direction button p { font-size: .82rem; white-space: normal; line-height: 1.25; }
+    /* The settings are in the sidebar, so the button that opens it has to be seen. */
+    [data-testid="stExpandSidebarButton"] {
+        width: 2.75rem; height: 2.75rem; border: 1px solid var(--lab-border);
+        border-radius: .6rem; background: var(--lab-surface);
+    }
 }

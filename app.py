@@ -80,7 +80,7 @@ DEFAULT_TRANSLATOR = (local_settings.get("TRANSLATOR") or os.environ.get("TRANSL
                       or ("endpoint" if TRANSLATOR_URL else "micro"))
 DEFAULT_ORTHOGRAPHY = local_settings.get("ORTHOGRAPHY") or os.environ.get("ORTHOGRAPHY", "kostakis")
 MODEL_LABELS = {DEFAULT_OLLAMA_MODEL: "Google Gemma 4 E4B", KRIKRI_MODEL: "ILSP KriKri 8B (Greek)"}
-SECTIONS = {"chat": "section_chat", "translator": "translator"}
+SECTIONS = {"translator": "translator", "chat": "section_chat"}  # the first one opens
 INPUT_LANGUAGES = {"tsd": "lang_tsd", "el": "lang_el"}
 DIRECTIONS = {"el_tsd": ("Greek", "Tsakonian"), "tsd_el": ("Tsakonian", "Greek")}
 # Streamlit forgets the value of a widget that is not drawn; these survive a change of section.
@@ -210,7 +210,7 @@ if "orthography" not in st.session_state:
     st.session_state.orthography = DEFAULT_ORTHOGRAPHY if DEFAULT_ORTHOGRAPHY in ORTHOGRAPHIES else "kostakis"
 if "translator_backend" not in st.session_state:
     st.session_state.translator_backend = DEFAULT_TRANSLATOR if DEFAULT_TRANSLATOR in TRANSLATORS else "micro"
-for key, default in (("section", "chat"), ("input_lang", "tsd"), ("direction", "el_tsd")):
+for key, default in (("section", "translator"), ("input_lang", "tsd"), ("direction", "el_tsd")):
     if key not in st.session_state:
         st.session_state[key] = default
 for key in KEPT_CHOICES:
@@ -295,6 +295,11 @@ with st.sidebar:
             format_func=TRANSLATORS.get, disabled=busy,
         )
     if SECTION == "chat":
+        input_labels = {language: t(label) for language, label in INPUT_LANGUAGES.items()}
+        st.segmented_control(
+            caps(t("input_lang")), list(INPUT_LANGUAGES), key="input_lang", required=True,
+            format_func=input_labels.get, width="stretch", disabled=busy,
+        )
         default_backend = local_settings.get("GREEK_BACKEND") or os.environ.get("GREEK_BACKEND")
         if default_backend not in BACKENDS:
             default_backend = BACKENDS[0]
@@ -432,13 +437,6 @@ locked = hint != "placeholder"
 if not locked and st.session_state.input_lang == "el":
     hint = "placeholder_el"
 with st.bottom:
-    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-        st.caption(t("input_lang"), width="content")
-        input_labels = {language: t(label) for language, label in INPUT_LANGUAGES.items()}
-        st.segmented_control(
-            t("input_lang"), list(INPUT_LANGUAGES), key="input_lang", required=True,
-            label_visibility="collapsed", format_func=input_labels.get, disabled=busy,
-        )
     with st.form("composer", clear_on_submit=True, border=False):
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.text_input(t("placeholder"), key="message", placeholder=t(hint),

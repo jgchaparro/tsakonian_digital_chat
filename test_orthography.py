@@ -63,6 +63,7 @@ class ChatTests(unittest.TestCase):
         app = AppTest.from_file(APP)
         app.session_state["ui_lang"] = "en"
         app.session_state["orthography"] = orthography
+        app.session_state["section"] = "chat"
         app.run()
         app.text_input(key="message").set_value(message)
         app.button(key="send").click().run()
@@ -99,6 +100,7 @@ class ChatTests(unittest.TestCase):
         app.session_state["ui_lang"] = "en"
         app.session_state["orthography"] = "marneris"
         app.session_state["input_lang"] = "el"
+        app.session_state["section"] = "chat"
         app.run()
         app.text_input(key="message").set_value("Τι ψάχνεις;")
         app.button(key="send").click().run()

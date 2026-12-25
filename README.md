@@ -46,14 +46,15 @@ Other shared servers can use `streamlit_app.py` too. Do not publish `app.py` its
 ## Chat and translator
 
 The buttons under the header switch between two sections; the conversation is kept.
+The settings are in the sidebar, which on a phone opens with **»** at the top left.
 
-- **Chat**: talk with Leonida. **I write in** says whether your messages are in
-  Tsakonian (default) or Greek. Leonida answers in Tsakonian either way, with the Greek
-  underneath. A Greek message goes straight to the reply assistant, without translation
-  or orthography conversion.
-- **Translator**: one text of up to 2000 characters, Greek → Tsakonian or
+- **Translator** (opens first): one text of up to 2000 characters, Greek → Tsakonian or
   Tsakonian → Greek, with a button to copy the result. It uses the translator and
   orthography of the sidebar, and needs no reply assistant or API key.
+- **Chat**: talk with Leonida. **I write in**, in the sidebar, says whether your messages
+  are in Tsakonian (default) or Greek. Leonida answers in Tsakonian either way, with the
+  Greek underneath. A Greek message goes straight to the reply assistant, without
+  translation or orthography conversion.
 
 ## Orthography: Kostakis or Marneris
 
