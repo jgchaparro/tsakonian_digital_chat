@@ -11,11 +11,11 @@ download `TsakonianChat-windows`, unzip it and double-click `TsakonianChat.exe`.
 Keep the whole folder together. GitHub asks you to sign in to download it, and
 Windows may warn about an unsigned program (**More info** → **Run anyway**).
 
-The first start downloads [Leonida Micro](https://huggingface.co/jgchaparro/Leonida-Micro)
-from Hugging Face (1.1 GB, first time only). Later starts need no download. The chat
+The first start downloads [Leonida Micro 2](https://huggingface.co/jgchaparro/Leonida-Micro-2)
+from Hugging Face (2.2 GB, first time only) and prepares it for your computer. Later starts need no download. The chat
 then opens in your browser.
 
-Leonida Micro only translates. The Greek **replies** need one of:
+Leonida Micro 2 only translates. The Greek **replies** need one of:
 
 - [Ollama](https://ollama.com/), installed and running. The launcher offers to download
   the reply model `gemma4:e4b`.
@@ -35,11 +35,11 @@ offered, nothing is written to `.env` and conversations are not logged.
 3. Leave **Secrets** empty so that each visitor uses their own key. With
    `GEMINI_API_KEY = "..."` there, everyone uses yours, with its limits and costs.
 
-Leonida Micro takes about 1.2 GB of memory. Streamlit states between
+Leonida Micro 2 takes about 1.2 GB of memory (1.4 GB while it is first prepared). Streamlit states between
 [690 MB and 2.7 GB per app](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app)
 (figures of February 2024), so an app given the minimum would not run it. An app
 without visitors for 12 hours goes to sleep; after waking it may have to download the
-model (1.1 GB) again before the first translation.
+model (2.2 GB) again before the first translation.
 
 Other shared servers can use `streamlit_app.py` too. Do not publish `app.py` itself.
 
@@ -90,7 +90,7 @@ The sidebar's **Translator** (or `TRANSLATOR` in `.env`) chooses:
 
 | Value | Translator |
 | :--- | :--- |
-| `micro` (default) | Leonida Micro inside the app, on the CPU. Licence CC BY-NC 4.0: non-commercial use only |
+| `micro` (default) | Leonida Micro 2 inside the app, on the CPU. Licence CC BY-NC 4.0: non-commercial use only |
 | `ollama` | The 8B Leonida through Ollama (below) |
 | `endpoint` | A hosted 8B Leonida; the default when `TRANSLATOR_URL` is set |
 
@@ -101,17 +101,18 @@ ollama pull hf.co/jgchaparro/Llama-Leonida-GGUF:Q5_K_M
 ollama create leonida -f Modelfile
 ```
 
-Leonida Micro's files live in `%LOCALAPPDATA%\TsakonianDigitalChat\models`
+Leonida Micro 2's files live in `%LOCALAPPDATA%\TsakonianDigitalChat\models`
 (`~/.cache/tsakonian-digital-chat` elsewhere); `TSD_CHAT_MODELS` changes the folder.
-Delete it to download a newer version of the model.
+Delete its `leonida-micro-2-int8` folder to download newer weights. A `leonida-micro-int8`
+folder left by the first Leonida Micro is no longer used and can be deleted.
 
 ## About
 
 Repository: [jgchaparro/tsakonian_digital_chat](https://github.com/jgchaparro/tsakonian_digital_chat).
 The app uses the **Tsakonian Digital Lab** branding in its interface.
 
-A small Streamlit chat: Tsakonian → Greek with Leonida Micro → Greek reply
-from local Google Gemma 4 E4B → Tsakonian with Leonida Micro. Messages written in
+A small Streamlit chat: Tsakonian → Greek with Leonida Micro 2 → Greek reply
+from local Google Gemma 4 E4B → Tsakonian with Leonida Micro 2. Messages written in
 Greek skip the first step. A translator section translates single texts both ways.
 KriKri, Google AI Studio (Gemini and Gemma) and OpenAI are selectable alternatives.
 Greek text appears beneath each message; pipeline details disappear when a turn
@@ -169,7 +170,7 @@ Network failures remain available for manual retry, preserving completed steps.
 
 ## Translation contract
 
-Leonida Micro (the default) is an NLLB model: one sentence at a time, language
+Leonida Micro 2 (the default) is an NLLB model: one sentence at a time, language
 tags `tsd_Grek` and `ell_Grek`, the character map of its repository, greedy
 decoding and no prompt (`micro.py`).
 
@@ -356,7 +357,7 @@ match. Both mobile and desktop layouts are supported.
 .venv/Scripts/python.exe -X utf8 launcher.py --check
 ```
 
-`--check` uses the real Leonida Micro (downloading it if needed): both directions,
+`--check` uses the real Leonida Micro 2 (downloading it if needed): both directions,
 one chat turn in Marneris and the web server. The Windows workflow runs it on the
 built executable.
 

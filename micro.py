@@ -1,10 +1,10 @@
-"""Leonida Micro inside the app: download once from Hugging Face, run on the CPU.
+"""Leonida Micro 2 inside the app: download once from Hugging Face, run on the CPU.
 
-Leonida Micro is an NLLB-200 (M2M100) translator, so Ollama cannot run it. It runs
-here through CTranslate2 with int8 weights, downloaded ready-made (1.1 GB) from the
-ct2_int8/ folder of the model repository. New weights there need a new ct2_int8/,
-made with convert(). Without that folder, the app downloads the fp32 weights
-(4.5 GB) and converts them itself. No PyTorch is needed for any of this.
+Leonida Micro 2 is an NLLB-200 (M2M100) translator, so Ollama cannot run it. It runs
+here through CTranslate2 with int8 weights. The app downloads them ready-made (1.1 GB)
+if the model repository has a ct2_int8/ folder, made with convert(); new weights there
+need a new one. Without that folder, as now, the app downloads the fp16 weights
+(2.2 GB) and converts them itself. No PyTorch is needed for any of this.
 
 Command line (download now and translate a test sentence):
 
@@ -20,12 +20,12 @@ import threading
 import unicodedata
 from pathlib import Path
 
-REPO = "jgchaparro/Leonida-Micro"
-NAME = "Leonida Micro"
+REPO = "jgchaparro/Leonida-Micro-2"
+NAME = "Leonida Micro 2"
 LANGUAGES = {"Tsakonian": "tsd_Grek", "Greek": "ell_Grek"}
 MAX_TOKENS = 256  # sentence length the model was trained with
 EXTRA_FILES = ("tokenizer.json", "tsd_charmap.json")
-FREE_SPACE = 7 * 1024**3  # weights, converted model and some margin
+FREE_SPACE = 5 * 1024**3  # weights, converted model and some margin
 
 # Sentence ends followed by the capital of the next sentence; a single letter
 # before a full stop (κ. Γιάννη) is an abbreviation. ";" is the Greek question mark.
@@ -45,7 +45,7 @@ def models_dir():
 
 
 def model_path():
-    return models_dir() / "leonida-micro-int8"
+    return models_dir() / "leonida-micro-2-int8"
 
 
 def is_ready():
@@ -68,8 +68,8 @@ def _download(progress):
     staging, output = models_dir() / "download", models_dir() / "converting"
     exported = any(name.startswith("ct2_int8/") for name in list_repo_files(REPO))
     if not exported and shutil.disk_usage(models_dir()).free < FREE_SPACE:
-        raise OSError(f"Leonida Micro needs 7 GB of free disk space for its first setup, in {models_dir()}.")
-    size = "1.1 GB" if exported else "4.5 GB"
+        raise OSError(f"Leonida Micro needs 5 GB of free disk space for its first setup, in {models_dir()}.")
+    size = "1.1 GB" if exported else "2.2 GB"
     progress(f"Downloading {NAME} from Hugging Face ({size}, first time only)...")
     wanted = ["ct2_int8/*"] if exported else ["model.safetensors", "config.json"]
     # An interrupted download continues from here the next time.
@@ -108,7 +108,8 @@ def convert(source, output):
     def tensor(name):
         # Reopened each time, so the pages of tensors already converted are released.
         with safe_open(source / "model.safetensors", framework="np") as weights:
-            return np.array(weights.get_tensor(name))  # writable: quantization edits in place
+            # A writable fp32 copy: quantization edits in place. The stored weights are fp16.
+            return np.array(weights.get_tensor(name), dtype=np.float32)
 
     def linear(spec, name):
         spec.weight = tensor(f"{name}.weight")
@@ -220,7 +221,7 @@ def translate(text, origin, target):
     for sentence in (sentence for line in lines for sentence in line):
         tokens = tokenizer.encode(sentence.translate(encode_marks), add_special_tokens=False).tokens
         if len(tokens) > MAX_TOKENS - 2:
-            raise ValueError("A sentence is too long for Leonida Micro. Try shorter sentences.")
+            raise ValueError("A sentence is too long for Leonida Micro 2. Try shorter sentences.")
         batch.append([LANGUAGES[origin], *tokens, "</s>"])
     if not batch:
         raise ValueError("There is nothing to translate.")

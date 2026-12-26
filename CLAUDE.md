@@ -8,7 +8,7 @@ Digital Lab branding and shares the dictionary's visual style.
 - `app.py`: the translator (opens first) and chat sections, assistant settings, saved
   pipeline stages and retries. A chat message written in Greek skips the first translation.
   Settings belong in the sidebar; only the translation direction sits above its text box.
-- `micro.py`: the default translator, Leonida Micro (NLLB) run in the app through
+- `micro.py`: the default translator, Leonida Micro 2 (NLLB) run in the app through
   CTranslate2; downloads it from Hugging Face and converts it to int8 without PyTorch.
 - `pipeline.py`: the 8B Leonida translator (Ollama or hosted endpoint) and the Greek
   replies, which use local Google Gemma 4 E4B by default. KriKri, Google AI Studio (Gemini

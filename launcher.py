@@ -1,4 +1,4 @@
-"""Start Tsakonian Digital Chat: get Leonida Micro, check the reply assistant, open the app.
+"""Start Tsakonian Digital Chat: get Leonida Micro 2, check the reply assistant, open the app.
 
 This is what the double-click scripts and the Windows executable run.
 
@@ -57,7 +57,7 @@ def check_assistant(env):
     try:
         installed = [m["name"] for m in httpx.get(f"{url}/api/tags", timeout=5).json()["models"]]
     except (httpx.HTTPError, ValueError, KeyError):
-        say("\nLeonida Micro translates, but the replies need one of these:")
+        say("\nLeonida Micro 2 translates, but the replies need one of these:")
         say(f"  - Ollama (https://ollama.com): install it, start it and run  ollama pull {model}")
         say("  - a Google AI Studio API key: choose AI Studio in the chat's sidebar and paste it")
         say(f"  - an OpenAI API key in {HOME / '.env'}; see .env.example")
