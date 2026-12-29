@@ -210,7 +210,11 @@ if "orthography" not in st.session_state:
     st.session_state.orthography = DEFAULT_ORTHOGRAPHY if DEFAULT_ORTHOGRAPHY in ORTHOGRAPHIES else "kostakis"
 if "translator_backend" not in st.session_state:
     st.session_state.translator_backend = DEFAULT_TRANSLATOR if DEFAULT_TRANSLATOR in TRANSLATORS else "micro"
-for key, default in (("section", "translator"), ("input_lang", "tsd"), ("direction", "el_tsd")):
+# A link can open a section directly: ?section=chat
+linked_section = st.query_params.get("section")
+if linked_section not in SECTIONS:
+    linked_section = "translator"
+for key, default in (("section", linked_section), ("input_lang", "tsd"), ("direction", "el_tsd")):
     if key not in st.session_state:
         st.session_state[key] = default
 for key in KEPT_CHOICES:
